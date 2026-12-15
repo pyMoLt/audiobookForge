@@ -5,17 +5,49 @@ struct SupertonicEngine: TTSEngine {
     let settings: AppSettings
     let environment: SupertonicEnvironmentManager
 
-    func availableVoices() -> [TTSVoiceOption] {
-        (1...5).map { TTSVoiceOption(id: "M\($0)", displayName: "M\($0) (männlich)") }
-            + (1...5).map { TTSVoiceOption(id: "F\($0)", displayName: "F\($0) (weiblich)") }
+    /// Named built-in speakers of Supertonic 3 (M1–M5, F1–F5).
+    static let speakerNames: [(id: String, name: String, female: Bool, featured: Bool)] = [
+        ("M1", "Henrik", false, true),
+        ("M2", "Jakob", false, false),
+        ("M3", "Simon", false, false),
+        ("M4", "Niklas", false, false),
+        ("M5", "David", false, false),
+        ("F1", "Clara", true, true),
+        ("F2", "Hannah", true, false),
+        ("F3", "Maren", true, false),
+        ("F4", "Sofie", true, false),
+        ("F5", "Elena", true, false),
+    ]
+
+    /// Parses either bare `"M1"` (German / auto-detected) or language-prefixed `"en/M1"`.
+    static func parseVoice(_ voice: String) -> (language: String?, styleID: String) {
+        if let slash = voice.firstIndex(of: "/") {
+            let lang = String(voice[..<slash])
+            let style = String(voice[voice.index(after: slash)...])
+            return (lang.isEmpty ? nil : lang, style)
+        }
+        return (nil, voice)
     }
 
-    func isReady() async -> Bool { environment.isReady() }
+    func availableVoices() -> [TTSVoiceOption] {
+        Self.speakerNames.map {
+            TTSVoiceOption(id: $0.id, displayName: "\($0.name) (\($0.id), \($0.female ? "weiblich" : "männlich"))")
+        }
+    }
+
+    /// v5: CoreML / Neural Engine (FluidAudio) when installed — 116x+ and the
+    /// most battery-friendly path; otherwise the MLX bridge as before.
+    var coreML: SupertonicCoreMLRuntime = .shared
+    var usesCoreML: Bool { coreML.isInstalled }
+
+    func isReady() async -> Bool { usesCoreML || environment.isReady() }
 
     func isReady(voice: String) async -> Bool {
-        environment.isReady()
-            && availableVoices().contains(where: { $0.id == voice })
-            && FileManager.default.fileExists(atPath: environment.modelDirectory.appendingPathComponent("voice_styles/\(voice).json").path)
+        let styleID = Self.parseVoice(voice).styleID
+        guard Self.speakerNames.contains(where: { $0.id == styleID }) else { return false }
+        if usesCoreML { return true }
+        return environment.isReady()
+            && FileManager.default.fileExists(atPath: environment.modelDirectory.appendingPathComponent("voice_styles/\(styleID).json").path)
     }
 
     func synthesize(
@@ -29,6 +61,9 @@ struct SupertonicEngine: TTSEngine {
             throw TTSEngineError.notReady("Supertonic 3 MLX oder Stimme \(voice) fehlt. Bitte in den Einstellungen einrichten.")
         }
         try Task.checkCancellation()
+        if usesCoreML {
+            return try await synthesizeCoreML(text: text, voice: voice, speed: speed, outputURL: outputURL, onProgress: onProgress)
+        }
         let bridge = BridgeEnvironmentManager.shared
         guard let script = Bundle.main.url(forResource: "supertonic_bridge", withExtension: "py", subdirectory: "Bridge")
             ?? Bundle.main.url(forResource: "supertonic_bridge", withExtension: "py") else {
@@ -41,6 +76,7 @@ struct SupertonicEngine: TTSEngine {
         let segmentsURL = outputURL.deletingPathExtension().appendingPathExtension("segments.json")
         defer { try? FileManager.default.removeItem(at: segmentsURL) }
 
+        let parsed = Self.parseVoice(voice)
         let process = Process()
         process.executableURL = bridge.pythonExecutableURL
         process.arguments = [
@@ -48,7 +84,7 @@ struct SupertonicEngine: TTSEngine {
             "--text-file", textURL.path,
             "--model", environment.modelDirectory.path,
             "--runtime", environment.runtimeDirectory.path,
-            "--voice", voice,
+            "--voice", parsed.styleID,
             "--speed", String(speed),
             "--steps", String(settings.supertonicSteps),
             "--chunk-characters", String(settings.supertonicChunkCharacters),
@@ -173,5 +209,56 @@ struct SupertonicEngine: TTSEngine {
         let finalCount = state.withLock { $0.count }
         return TTSSynthesisResult(audioFileURL: outputURL, durationSeconds: duration,
                                   segmentCount: segments?.count ?? finalCount, segments: segments)
+    }
+
+    // MARK: - CoreML (v5)
+
+    /// Same pause plan and read-along segments as the other in-process engines;
+    /// each segment is synthesized on the Neural Engine and streamed into the
+    /// chapter encoder.
+    private func synthesizeCoreML(
+        text: String, voice: String, speed: Double, outputURL: URL,
+        onProgress: @escaping @Sendable (TTSProgressEvent) -> Void
+    ) async throws -> TTSSynthesisResult {
+        let planned = PausePlanner.plan(text)
+        let sentences = planned.map(\.text)
+        guard !sentences.isEmpty else { throw TTSEngineError.processFailed("Kein Text zum Vorlesen gefunden.") }
+        let pausePlan = PausePlanner.pausePlan(for: planned, determinismKey: outputURL.path, settings: settings)
+        let parsed = Self.parseVoice(voice)
+        let language = parsed.language ?? String((LanguageDetector.detectLanguageCode(sampleText: text) ?? "de").prefix(2))
+        let rate = SupertonicCoreMLRuntime.sampleRate
+
+        onProgress(.modelLoaded)
+        onProgress(.plannedSegments(sentences.count))
+        let encoder = try ChapterAudioEncoder.start(sampleRate: rate, outputURL: outputURL, settings: settings, stdinPipe: Pipe())
+        func silence(_ milliseconds: Int) -> Data { Data(count: rate * milliseconds / 1000 * 2) }
+        do {
+            var segments: [TTSSegment] = []
+            var cumulative = 0.0
+            if pausePlan.leadInMs > 0 {
+                try await encoder.enqueueWrite(silence(pausePlan.leadInMs))
+                cumulative += Double(pausePlan.leadInMs) / 1000
+            }
+            for (index, sentence) in sentences.enumerated() {
+                try Task.checkCancellation()
+                let samples = try await coreML.synthesize(sentence, voice: parsed.styleID, language: language,
+                                                          steps: settings.supertonicSteps, speed: speed)
+                let pauseMs = index < pausePlan.pauseAfterMs.count ? pausePlan.pauseAfterMs[index] : 0
+                let pauseSamples = max(0, rate * pauseMs / 1000)
+                // Sentence + following pause in one chunk, written behind
+                // while the next sentence is synthesized.
+                try await encoder.enqueueWrite(ChapterAudioEncoder.pcm16(samples, appendingSilenceSamples: pauseSamples))
+                let duration = Double(samples.count + pauseSamples) / Double(rate)
+                segments.append(TTSSegment(index: index, startSeconds: cumulative, durationSeconds: duration, text: sentence))
+                cumulative += duration
+                onProgress(.segmentDone(index: index, durationSeconds: duration))
+            }
+            if pausePlan.tailMs > 0 { try await encoder.enqueueWrite(silence(pausePlan.tailMs)) }
+            let total = try await encoder.finish()
+            return TTSSynthesisResult(audioFileURL: outputURL, durationSeconds: total, segmentCount: sentences.count, segments: segments)
+        } catch {
+            encoder.abort()
+            throw error
+        }
     }
 }

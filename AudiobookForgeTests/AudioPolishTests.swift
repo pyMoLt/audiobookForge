@@ -18,15 +18,19 @@ final class AudioPolishTests: XCTestCase {
         let output = URL(fileURLWithPath: "/tmp/book/003.m4a")
         let arguments = try ChapterAudioEncoder.arguments(sampleRate: 24000, outputURL: output, settings: settings)
         XCTAssertEqual(arguments.last, "/tmp/book/003.stage.flac")
-        XCTAssertTrue(arguments.contains(AudioPolish.enhancementFilter))
+        XCTAssertTrue(arguments.contains { $0.contains(AudioPolish.enhancementFilter) })
+        XCTAssertTrue(arguments.contains { $0.hasSuffix(AudioPolish.streamingLoudnessFilter) }, "Loudness is measured while streaming")
+        XCTAssertFalse(arguments.contains { $0.contains("adeclick") }, "adeclick capped every worker at ~64x")
         XCTAssertFalse(arguments.contains { $0.contains("loudnorm") }, "Calm mode must not ride the gain")
     }
 
     func testChapterAACUsesTheBookBitrate() throws {
         var settings = AppSettings()
         settings.aacBitrateKbps = 96
-        let codec = try AudioPolish.codecArguments(for: URL(fileURLWithPath: "/tmp/000.m4a"), settings: settings)
-        XCTAssertEqual(codec.prefix(4), ["-c:a", "aac", "-b:a", "96k"])
+        let appleCodec = try AudioPolish.codecArguments(for: URL(fileURLWithPath: "/tmp/000.m4a"), settings: settings, aacEncoder: "aac_at")
+        XCTAssertEqual(appleCodec.prefix(4), ["-c:a", "aac_at", "-b:a", "96k"])
+        let fallbackCodec = try AudioPolish.codecArguments(for: URL(fileURLWithPath: "/tmp/000.m4a"), settings: settings, aacEncoder: "aac")
+        XCTAssertEqual(fallbackCodec.prefix(4), ["-c:a", "aac", "-b:a", "96k"])
     }
 
     func testNoNormalizationNoCleanUpIsAPlainEncode() throws {

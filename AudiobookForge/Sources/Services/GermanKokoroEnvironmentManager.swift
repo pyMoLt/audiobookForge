@@ -3,7 +3,7 @@ import Foundation
 final class GermanKokoroEnvironmentManager: @unchecked Sendable {
     static let shared = GermanKokoroEnvironmentManager()
 
-    static let supportedVoices = ["martin", "victoria", "thorsten"]
+    static let supportedVoices = ["martin", "victoria", "thorsten", "kerstin", "anna"]
     private let baseDirectory = AppPaths.applicationSupportDirectory.appendingPathComponent("models", isDirectory: true)
 
     private init() {}

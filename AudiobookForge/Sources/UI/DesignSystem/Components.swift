@@ -146,6 +146,85 @@ struct PillSection<Content: View>: View {
     }
 }
 
+/// Calm collapsible drawer for secondary / expert settings (v5 progressive disclosure):
+/// keeps every settings page clean with primary options up top and detailed controls
+/// tucked neatly underneath.
+struct AdvancedSection<Content: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    var systemImage: String = "slider.horizontal.3"
+    var badge: String? = nil
+    @State private var isExpanded: Bool
+    @ViewBuilder var content: () -> Content
+
+    init(
+        _ title: String = "Erweitert",
+        subtitle: String? = nil,
+        systemImage: String = "slider.horizontal.3",
+        badge: String? = nil,
+        initiallyExpanded: Bool = false,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.systemImage = systemImage
+        self.badge = badge
+        self._isExpanded = State(initialValue: initiallyExpanded)
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.snappy(duration: 0.22)) {
+                    isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: systemImage)
+                        .flowFont(.callout, weight: .semibold)
+                        .foregroundStyle(.tint)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L(title))
+                            .flowFont(.body, weight: .semibold)
+                            .foregroundStyle(.primary)
+                        if let subtitle {
+                            Text(L(subtitle))
+                                .flowFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    Spacer(minLength: 10)
+                    if let badge {
+                        StatusBadge(text: badge, tint: .secondary)
+                    }
+                    Image(systemName: "chevron.down")
+                        .appFont(size: 11, weight: .bold)
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 13)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .flowSurface(cornerRadius: Theme.Radius.row)
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 22) {
+                    content()
+                }
+                .padding(.top, 4)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .id(title)
+    }
+}
+
 /// One setting: title + explanation left, control right, on its own pill
 /// card. Narrow widths wrap the control below the text instead of clipping
 /// it (audit finding 9).
@@ -241,14 +320,18 @@ struct SegmentedPills<Option: Hashable>: View {
     @Binding var selection: Option
     let options: [PillOption<Option>]
     var size: ControlSize = .regular
+    /// Set to `false` inside a macOS 26 toolbar item whose native Liquid Glass
+    /// capsule already provides the outer pill track (avoids a double rim).
+    var showsContainer: Bool = true
 
     @Environment(\.flowAccent) private var accent
     @Namespace private var namespace
 
-    init(selection: Binding<Option>, options: [PillOption<Option>], size: ControlSize = .regular) {
+    init(selection: Binding<Option>, options: [PillOption<Option>], size: ControlSize = .regular, showsContainer: Bool = true) {
         _selection = selection
         self.options = options
         self.size = size
+        self.showsContainer = showsContainer
     }
 
     /// Legacy tuple initializer.
@@ -264,14 +347,21 @@ struct SegmentedPills<Option: Hashable>: View {
     }
 
     private func segments(compact: Bool) -> some View {
-        HStack(spacing: 2) {
+        let row = HStack(spacing: showsContainer ? 2 : 1) {
             ForEach(options) { option in
                 segment(option, compact: compact)
             }
         }
-        .padding(3)
-        .background(flowShape(pixelMode).fill(Color.primary.opacity(0.055)))
-        .overlay(flowShape(pixelMode).stroke(Color.primary.opacity(0.06), lineWidth: 0.6))
+        return Group {
+            if showsContainer {
+                row
+                    .padding(2.5)
+                    .background(flowShape(pixelMode).fill(Color.primary.opacity(0.055)))
+                    .overlay(flowShape(pixelMode).stroke(Color.primary.opacity(0.07), lineWidth: 0.6))
+            } else {
+                row
+            }
+        }
         .fixedSize()
     }
 
@@ -281,7 +371,7 @@ struct SegmentedPills<Option: Hashable>: View {
         return Button {
             withAnimation(Theme.Motion.flow) { selection = option.value }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 if let image = option.systemImage {
                     Image(systemName: image)
                 }
@@ -290,14 +380,14 @@ struct SegmentedPills<Option: Hashable>: View {
                 }
             }
             .flowFont(size == .small ? .callout : .body, weight: isSelected ? .semibold : .regular)
-            .padding(.horizontal, size == .small ? 10 : 15)
-            .padding(.vertical, size == .small ? 4 : 7)
+            .padding(.horizontal, size == .small ? (showsContainer ? 10 : 11) : 14)
+            .padding(.vertical, size == .small ? (showsContainer ? 4 : 5) : 6.5)
             .foregroundStyle(isSelected ? AnyShapeStyle(accent.onAccent) : AnyShapeStyle(.primary))
             .background {
                 if isSelected {
                     flowShape(pixelMode)
                         .fill(accent.fill)
-                        .shadow(color: accent.color.opacity(0.35), radius: 6, y: 2)
+                        .shadow(color: showsContainer ? accent.color.opacity(0.24) : .clear, radius: 4, y: 1)
                         .matchedGeometryEffect(id: "selection", in: namespace)
                 }
             }
@@ -306,6 +396,155 @@ struct SegmentedPills<Option: Hashable>: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
         .help(option.displayLabel)
+    }
+}
+
+/// Pill-shaped clone-engine selector with a calm popover showing each engine
+/// as its own pill card (engine name + discreet license & speed bottom-right).
+struct CloneEnginePillPicker: View {
+    let selected: TTSEngineID?
+    let fallback: TTSEngineID?
+    var compact: Bool = false
+    var height: CGFloat = 30
+    let onSelect: (TTSEngineID?) -> Void
+
+    @State private var isPresented = false
+    @Environment(\.flowAccent) private var accent
+
+    init(selection: Binding<TTSEngineID>, compact: Bool = false, height: CGFloat = 30) {
+        self.selected = selection.wrappedValue
+        self.fallback = nil
+        self.compact = compact
+        self.height = height
+        self.onSelect = { if let value = $0 { selection.wrappedValue = value } }
+    }
+
+    init(selection: Binding<TTSEngineID?>, fallback: TTSEngineID, compact: Bool = false, height: CGFloat = 30) {
+        self.selected = selection.wrappedValue
+        self.fallback = fallback
+        self.compact = compact
+        self.height = height
+        self.onSelect = { selection.wrappedValue = $0 }
+    }
+
+    private var effectiveEngine: TTSEngineID { selected ?? fallback ?? .reverb }
+
+    private var triggerTitle: String {
+        if let fallback, selected == nil {
+            return compact
+                ? String(format: L("Engine: Standard (%@)"), fallback.shortName)
+                : String(format: L("Standard (%@)"), fallback.shortName)
+        }
+        return compact ? "\(L("Engine")): \(effectiveEngine.shortName)" : effectiveEngine.shortName
+    }
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            HStack(spacing: compact ? 4 : 6) {
+                if compact {
+                    Image(systemName: "cpu")
+                        .appFont(size: 10)
+                }
+                Text(verbatim: triggerTitle)
+                    .flowFont(compact ? .caption2 : .callout, weight: .medium)
+                    .lineLimit(1)
+                if !compact, !effectiveEngine.cloneSpeedHint.isEmpty {
+                    Text(verbatim: effectiveEngine.cloneSpeedHint)
+                        .appFont(size: 10.5, weight: .regular)
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.down")
+                    .appFont(size: compact ? 8 : 9, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isPresented ? 180 : 0))
+            }
+            .padding(.horizontal, compact ? 9 : 12)
+            .frame(height: height)
+            .background(Capsule().fill(Color.primary.opacity(compact ? 0.055 : 0.065)))
+            .overlay(Capsule().stroke(isPresented ? accent.color.opacity(0.45) : Color.primary.opacity(0.06), lineWidth: 0.8))
+            .foregroundStyle(compact ? .secondary : .primary)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("Klon-Engine wählen"))
+                    .flowFont(.caption, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 2)
+
+                if let fallback {
+                    enginePill(
+                        name: String(format: L("Standard (%@)"), fallback.shortName),
+                        meta: "\(fallback.shortLicense) · \(fallback.cloneSpeedHint)",
+                        isSelected: selected == nil
+                    ) {
+                        onSelect(nil)
+                        isPresented = false
+                    }
+                }
+
+                ForEach(TTSEngineID.cloneEngines) { engine in
+                    let meta = engine.cloneSpeedHint.isEmpty
+                        ? engine.shortLicense
+                        : "\(engine.shortLicense) · \(engine.cloneSpeedHint)"
+                    enginePill(
+                        name: engine.shortName,
+                        meta: meta,
+                        isSelected: selected == engine
+                    ) {
+                        onSelect(engine)
+                        isPresented = false
+                    }
+                }
+            }
+            .padding(12)
+            .frame(width: 268)
+        }
+    }
+
+    private func enginePill(name: String, meta: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(verbatim: name)
+                        .flowFont(.callout, weight: isSelected ? .semibold : .medium)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .appFont(size: 10, weight: .bold)
+                            .foregroundStyle(.tint)
+                    }
+                }
+                HStack {
+                    Spacer(minLength: 0)
+                    Text(verbatim: meta)
+                        .appFont(size: 9.5, weight: .regular)
+                        .foregroundStyle(.secondary.opacity(0.85))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isSelected ? accent.color.opacity(0.13) : Color.primary.opacity(0.045))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(isSelected ? accent.color.opacity(0.55) : Color.clear, lineWidth: 1.1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 }
 

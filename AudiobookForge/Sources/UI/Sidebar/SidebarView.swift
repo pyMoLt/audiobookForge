@@ -871,6 +871,9 @@ private struct SidebarItemModifier: ViewModifier {
             .onHover { hovering = $0 }
             .animation(Theme.Motion.quick, value: isSelected)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            // A tap gesture alone gives VoiceOver/keyboard "press" nothing to
+            // do: the entry was announced as a button but did not open.
+            .accessibilityAction { withAnimation(Theme.Motion.flow) { selection = tag } }
     }
 }
 

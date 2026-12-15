@@ -69,7 +69,11 @@ enum PowerMode: String, Codable, CaseIterable, Identifiable, Sendable {
     var processQoS: QualityOfService {
         switch self {
         case .maximum: return .userInitiated
-        case .balanced: return .utility
+        // Normal priority, as the summary promises: .utility pushed the
+        // processes onto the efficiency cores and halved the CPU engines
+        // (M5 Pro, Piper 4 workers: 62x vs 123x) — balanced was a second saver.
+        // Half the workers and half the cores keep it below maximum.
+        case .balanced: return .default
         case .saver: return .background
         }
     }
@@ -128,6 +132,30 @@ enum PowerProfile {
     static var current: PowerMode {
         get { lock.withLock { stored } }
         set { lock.withLock { stored = newValue } }
+    }
+}
+
+/// CPU threads per chapter process for ONNX engines (Piper, Kitten): the
+/// cores shared out among the parallel workers. Uncapped, every process
+/// took all cores and more workers got slower (M5 Pro, 15.12.2026: Piper
+/// 8 processes 54x uncapped vs 179x with 2 threads each; Kitten 8 × 2 112x).
+///
+/// Per energy profile (user request 15.12.2026: saver frugal, balanced in
+/// between, maximum everything): Maximal shares out all cores, Ausgewogen
+/// half of them, Stromsparend gives its single worker 4 threads (it runs on
+/// the efficiency cores anyway).
+enum CPUShare {
+    static func threadsPerWorker(workers: Int, mode: PowerMode = PowerProfile.current,
+                                 cores: Int = ProcessInfo.processInfo.activeProcessorCount) -> Int {
+        let budget: Double
+        switch mode {
+        case .maximum: budget = Double(cores)
+        case .balanced: budget = Double(cores) / 2
+        // One worker on the efficiency cores (background QoS): 4 threads
+        // there (Piper 12.5x → 20x, Kitten 7.9x → 10.8x), still frugal.
+        case .saver: return min(4, max(1, cores))
+        }
+        return max(1, Int((budget / Double(max(1, workers))).rounded()))
     }
 }
 

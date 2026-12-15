@@ -119,21 +119,27 @@ struct DiagnosticsTabView: View {
                 .flowSurface(cornerRadius: Theme.Radius.card)
             }
 
-            PillSection("Pfade & Quellen") {
-                PillRow(title: "Kokoro-Modell (Hugging Face)", subtitle: "Repository für das MLX-Modell von Kokoro (Standard: mlx-community/Kokoro-82M-bf16).") {
-                    TextField("Repo", text: $store.settings.kokoroModelRepo)
-                        .textFieldStyle(.flow)
-                        .frame(width: 280)
-                }
-                PillRow(title: "ffmpeg", subtitle: "Leer = automatisch suchen") {
-                    TextField("/opt/homebrew/bin/ffmpeg", text: $store.settings.dependencyPathOverrides.ffmpegPath)
-                        .textFieldStyle(.flow)
-                        .frame(width: 260)
-                }
-                PillRow(title: "Python für Kokoro", subtitle: "Leer = eigene Umgebung") {
-                    TextField("—", text: $store.settings.dependencyPathOverrides.bridgePythonPath)
-                        .textFieldStyle(.flow)
-                        .frame(width: 260)
+            AdvancedSection(
+                "Erweitert · Pfade & Quellen",
+                subtitle: "Eigene Pfade für ffmpeg / Python & Hugging-Face-Repository",
+                systemImage: "folder.badge.gearshape"
+            ) {
+                PillSection("Pfade & Quellen") {
+                    PillRow(title: "Kokoro-Modell (Hugging Face)", subtitle: "Repository für das MLX-Modell von Kokoro (Standard: mlx-community/Kokoro-82M-bf16).") {
+                        TextField("Repo", text: $store.settings.kokoroModelRepo)
+                            .textFieldStyle(.flow)
+                            .frame(width: 280)
+                    }
+                    PillRow(title: "ffmpeg", subtitle: "Leer = automatisch suchen") {
+                        TextField("/opt/homebrew/bin/ffmpeg", text: $store.settings.dependencyPathOverrides.ffmpegPath)
+                            .textFieldStyle(.flow)
+                            .frame(width: 260)
+                    }
+                    PillRow(title: "Python für Kokoro", subtitle: "Leer = eigene Umgebung") {
+                        TextField("—", text: $store.settings.dependencyPathOverrides.bridgePythonPath)
+                            .textFieldStyle(.flow)
+                            .frame(width: 260)
+                    }
                 }
             }
 

@@ -22,7 +22,18 @@ SOURCES = {
     "martin": ("kikiri-tts/kikiri-german-martin", "kikiri_german_martin_ep10.pth", "voices/martin.pt"),
     "victoria": ("kikiri-tts/kikiri-german-victoria", "kikiri_german_victoria_ep10.pth", "voices/victoria.pt"),
     "thorsten": ("Thorsten-Voice/Kokoro", "model.pth", "voices/thorsten.pt"),
+    # v5: kikiri fine-tune on the CC0 Kerstin dataset (Apache-2.0). Only the
+    # stage-2 training checkpoint is published (~1.9 GB incl. optimizer); the
+    # converted model is ~310 MB and the download is discarded afterwards.
+    "kerstin": ("cryptomilk/kokoro-german-kerstin", "data/kikiri_german_kerstin_stage2_ep10.pth", "voices/df_kerstin.pt"),
+    # v5: Software Mansion's German fine-tune (Apache-2.0) with its voice "Anna"
+    # (raw float32 [510, 256] voice pack).
+    "anna": ("software-mansion/Kokoro-82M-ExecuTorch", "finetunes/kokoro_german_converted.pth", "voices/df_anna.bin"),
 }
+
+# Only these sections are Kokoro weights; training checkpoints also carry
+# optimizer state, discriminators and epoch counters.
+MODEL_SECTIONS = ("bert", "bert_encoder", "predictor", "text_encoder", "decoder")
 
 
 def main() -> int:
@@ -52,8 +63,12 @@ def main() -> int:
 
     print("CONVERT checkpoint", flush=True)
     checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
+    if isinstance(checkpoint.get("net"), dict):  # training checkpoint (kikiri stage 2)
+        checkpoint = checkpoint["net"]
     weights = {}
     for section, section_dict in checkpoint.items():
+        if section not in MODEL_SECTIONS or not isinstance(section_dict, dict):
+            continue
         for key, tensor in section_dict.items():
             key = key.removeprefix("module.")
             key = key.replace(".parametrizations.weight.original0", ".weight_g")
@@ -68,8 +83,15 @@ def main() -> int:
         config["model_type"] = "kokoro"
         (staging / "config.json").write_text(json.dumps(config, indent=2))
 
-        voice = torch.load(voice_path, map_location="cpu", weights_only=True)
-        voice_weights = {"voice": voice} if isinstance(voice, torch.Tensor) else voice
+        if voice_path.endswith(".bin"):  # raw float32 voice pack [510, 256]
+            import numpy as np
+            voice = torch.from_numpy(np.fromfile(voice_path, dtype=np.float32).reshape(-1, 1, 256).copy())
+        else:
+            voice = torch.load(voice_path, map_location="cpu", weights_only=True)
+        if isinstance(voice, torch.Tensor):
+            voice_weights = {"voice": voice.reshape(-1, 1, 256).contiguous().float()}
+        else:
+            voice_weights = voice
         save_file(voice_weights, staging / "voices" / f"{args.voice}.safetensors")
         (staging / "source.json").write_text(json.dumps({"repo": repo, "revision": revision, "voice": args.voice}, indent=2))
         os.rename(staging, target)

@@ -64,7 +64,8 @@ struct MP4ChapterPackager: ChapterPackager {
         // settings, so the mux is a pure stream copy — no full re-read and
         // re-encode of the book's audio. Only legacy/foreign inputs (e.g.
         // MP3 chapters after a format switch) still get transcoded.
-        let chapterCodec = ordered.first?.url.pathExtension.lowercased() == "m4a" ? "copy" : "aac"
+        let isPureCopy = ordered.first?.url.pathExtension.lowercased() == "m4a"
+        let chapterCodec = isPureCopy ? "copy" : AudioPolish.preferredAACEncoder(ffmpeg: ffmpeg)
 
         var arguments = [
             "-y",
@@ -85,7 +86,7 @@ struct MP4ChapterPackager: ChapterPackager {
             arguments += ["-map", "2:v", "-c:v", "mjpeg", "-disposition:v", "attached_pic"]
         }
         arguments += ["-c:a", chapterCodec]
-        if chapterCodec == "aac" {
+        if !isPureCopy {
             arguments += ["-b:a", "\(settings.aacBitrateKbps)k"]
         }
         arguments += ["-f", "ipod", stagingURL.path]

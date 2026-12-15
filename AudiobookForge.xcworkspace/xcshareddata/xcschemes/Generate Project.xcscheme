@@ -19,7 +19,7 @@
       disablePerformanceAntipatternChecker = "YES"
       launchStyle = "0"
       useCustomWorkingDirectory = "YES"
-      customWorkingDirectory = "$(WORKSPACE_DIR)"
+      customWorkingDirectory = "/Users/leonkorner/projects/Privat/programming/audiobookSwift/AudiobookForge"
       ignoresPersistentStateOnLaunch = "NO"
       debugDocumentVersioning = "YES"
       debugServiceExtension = "internal"

@@ -88,13 +88,22 @@ struct RunProgress: Sendable, Equatable {
         case .kokoro: return 0.12
         case .kokoroGerman: return 0.06
         case .kokoroThorsten: return 0.065
-        case .piper: return 0.11
+        // v5 bridge (voice loaded once per chapter): ~75x per process.
+        case .piper: return 0.0135
         case .supertonic3: return 0.03
         case .omniVoice: return 0.8
         case .appleSystem: return 0.15
         // ~25x real time per single-thread process (40m, q8).
         case .phonon: return 0.04
         case .pocketTTS: return 0.08
+        // v5, engine-lab single-process measurements (M5 Pro).
+        case .zonos3: return 0.11
+        // v5: 6 diffusion steps (5.2x single process).
+        case .ming3: return 0.19
+        case .voxCPM2: return 0.4
+        case .reverb: return 0.035
+        case .kitten: return 0.026
+        case .kikiri: return 0.047
         }
     }
 

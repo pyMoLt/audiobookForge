@@ -55,23 +55,17 @@ echo "STEP Aktualisiere pip ..."
 "$VENV_DIR/bin/pip" install --upgrade pip -q
 
 echo "STEP Installiere mlx-audio (Kokoro-TTS-Engine) ..."
-"$VENV_DIR/bin/pip" install -q mlx-audio
+"$VENV_DIR/bin/pip" install -q -U "mlx-audio>=0.6.11"
 
 echo "STEP Installiere misaki[en] (Text-Vorverarbeitung fuer Kokoro) ..."
-"$VENV_DIR/bin/pip" install -q "misaki[en]"
+"$VENV_DIR/bin/pip" install -q -U "misaki[en]>=0.9.4"
 
 echo "STEP Installiere soundfile (Audio-Export) ..."
-"$VENV_DIR/bin/pip" install -q soundfile
+"$VENV_DIR/bin/pip" install -q -U soundfile
 
-echo "STEP Lade Kokoro-Modellgewichte einmalig herunter (kann beim ersten Mal einige Minuten dauern) ..."
-TEST_TEXT_FILE=$(mktemp)
-echo "Setup check." > "$TEST_TEXT_FILE"
-TEST_OUTPUT="$TARGET_DIR/.setup_check.wav"
-"$VENV_DIR/bin/python" "$(dirname "$0")/kokoro_bridge.py" \
-    --text-file "$TEST_TEXT_FILE" \
-    --output "$TEST_OUTPUT" \
-    --voice af_heart \
-    --speed 1.0
-rm -f "$TEST_TEXT_FILE" "$TEST_OUTPUT" "$TARGET_DIR/.setup_check.segments.json"
-
+# Smoke test: the runtime imports (the former Kokoro run passed an --output
+# argument the streaming bridge no longer has, so re-running the setup — the
+# update path — failed at its very end). Models are downloaded per engine.
+echo "STEP Prüfe die MLX-Laufzeit ..."
+"$VENV_DIR/bin/python" -I -c "import mlx.core, mlx_audio, misaki, soundfile, importlib.metadata as m; print('STEP mlx-audio', m.version('mlx-audio'), '/ mlx', m.version('mlx'))"
 echo "DONE Bridge-Umgebung ist einsatzbereit."

@@ -5,13 +5,56 @@ import Foundation
 /// chapter plus a peak limiter) or dynamic (EBU R128 loudnorm). Pure
 /// argument builders and parsers, so the tests need no ffmpeg.
 enum AudioPolish {
-    /// Light clean-up: remove clicks, a mild denoise below the noise floor,
-    /// +2 dB presence above 5 kHz (neural codecs sound a little dull).
-    static let enhancementFilter = "adeclick,afftdn=nr=8:nf=-45,highshelf=f=5000:g=2"
+    /// Clean audiobook polish: cuts subsonic rumble below 65 Hz and gently
+    /// tames harsh sibilance ("S/Sch/T" / hi-hat spikes) without dulling warm
+    /// voices or using spectral-subtraction denoisers (`afftdn`).
+    ///
+    /// v5 (15.12.2026): `adeclick` is gone. Measured on real speech it ran at
+    /// only ~64x real time at 44.1 kHz (single-threaded, no slice threading for
+    /// mono) and capped every chapter worker — Supertonic 34x instead of 63x
+    /// with one worker. On neural TTS it touched ~2 % of samples, mostly S and
+    /// plosive sounds (false positives); segment edges get fades in the
+    /// engines/bridges instead, and the quality check still flags clicks.
+    static let enhancementFilter = "highpass=f=65,deesser=i=0.25:m=0.5:f=0.5:s=o"
 
-    /// The pre-4.4 single-pass loudnorm (rides the gain, resamples to 192 kHz).
+    /// Appended to the streaming pass in calm mode: measures the loudness of
+    /// exactly what lands in the stage file while it streams, so the calm
+    /// pass needs no second decode just to measure (−1 ffmpeg pass per
+    /// chapter). `aformat` keeps the stage at 16 bit (ebur128 works in double).
+    static let streamingLoudnessFilter = "ebur128=peak=true:framelog=quiet,aformat=sample_fmts=s16"
+
+    private static let aacEncoderCache = LockedBox<[String: String]>([:])
+
+    /// Detects whether `ffmpeg` includes Apple's CoreAudio AudioToolbox AAC
+    /// encoder (`aac_at`, standard ISO AAC-LC with superior psychoacoustics);
+    /// caches the probe per binary path and falls back to software `aac`.
+    static func preferredAACEncoder(ffmpeg: URL?) -> String {
+        guard let ffmpeg else { return "aac" }
+        let key = ffmpeg.path
+        if let cached = aacEncoderCache.withLock({ $0[key] }) { return cached }
+        let process = Process()
+        process.executableURL = ffmpeg
+        process.arguments = ["-hide_banner", "-encoders"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        var encoder = "aac"
+        if (try? process.run()) != nil {
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            if let out = String(data: data, encoding: .utf8),
+               out.contains(" aac_at ") {
+                encoder = "aac_at"
+            }
+        }
+        aacEncoderCache.withLock { $0[key] = encoder }
+        return encoder
+    }
+
+    /// The pre-4.4 single-pass loudnorm (rides the gain; loudnorm upsamples
+    /// internally to 192 kHz, so resample back to 44.1 kHz for standard AAC/aac_at).
     static func dynamicLoudnessFilter(_ settings: AppSettings) -> String {
-        "loudnorm=I=\(settings.loudnessTargetLUFS):TP=\(settings.loudnessTruePeakDB):LRA=\(settings.loudnessRangeLU)"
+        "loudnorm=I=\(settings.loudnessTargetLUFS):TP=\(settings.loudnessTruePeakDB):LRA=\(settings.loudnessRangeLU),aresample=44100"
     }
 
     /// Calm normalization: a fixed gain and a soft limiter at the peak limit.
@@ -42,10 +85,13 @@ enum AudioPolish {
     }
 
     /// Codec arguments for a chapter file (the extension picks the codec).
-    static func codecArguments(for outputURL: URL, settings: AppSettings) throws -> [String] {
+    /// Prefers Apple CoreAudio `aac_at` (CVBR, standard ISO AAC-LC compatible
+    /// with Android, Windows, iOS and macOS) when available, falling back to `aac`.
+    static func codecArguments(for outputURL: URL, settings: AppSettings, aacEncoder: String = "aac_at") throws -> [String] {
         switch outputURL.pathExtension.lowercased() {
         case "m4a":
-            return ["-c:a", "aac", "-b:a", "\(max(16, settings.aacBitrateKbps))k", "-f", "ipod", outputURL.path]
+            let bitrate = "\(max(16, settings.aacBitrateKbps))k"
+            return ["-c:a", aacEncoder, "-b:a", bitrate, "-f", "ipod", outputURL.path]
         case "mp3":
             // v4.1: final ID3 tags on the first encode (see ChapterAudioTags).
             let tags = ChapterAudioTags.tag(for: outputURL)?.ffmpegArguments ?? []

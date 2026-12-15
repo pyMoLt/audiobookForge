@@ -257,7 +257,8 @@ struct ReviewView: View {
                 HStack(spacing: 6) {
                     StatusBadge(text: book.engineID.shortName, systemImage: "cpu", tint: .secondary)
                     if let profile {
-                        StatusBadge(text: profile.speed.label, systemImage: "hare")
+                        StatusBadge(text: profile.speed.label, systemImage: profile.speed.systemImage)
+                            .help(profile.speed.detail)
                     }
                 }
             }

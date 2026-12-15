@@ -8,10 +8,13 @@ AudiobookForge is licensed under the [MIT License](LICENSE). It builds upon open
 
 | Component | Source | License | Usage |
 |---|---|---|---|
-| **xn-ptts (`ptts`)** | [gradium-ai/xn-ptts](https://github.com/gradium-ai/xn-ptts) (v0.4.2) | MIT OR Apache-2.0 | Native Swift/Rust runtime and Core ML exporter (`Helpers/phonon-coreml-export`) for Phonon TTS |
-| **MLX Audio / MLX** | [ml-explore/mlx](https://github.com/ml-explore/mlx) / [Blaizzy/mlx-audio](https://github.com/Blaizzy/mlx-audio) | MIT | Python bridge runtime for Kokoro MLX, Supertonic, and OmniVoice |
+| **xn-ptts (`ptts`)** | [gradium-ai/xn-ptts](https://github.com/gradium-ai/xn-ptts) (v0.9.0: Swift package and exporter) | MIT OR Apache-2.0 | Native Swift/Rust runtime and Core ML exporter (`Helpers/phonon-coreml-export`) for Phonon TTS |
+| **MLX Audio / MLX** | [ml-explore/mlx](https://github.com/ml-explore/mlx) / [Blaizzy/mlx-audio](https://github.com/Blaizzy/mlx-audio) | MIT | Python bridge runtime for Kokoro MLX, Supertonic (fallback), OmniVoice, ZONOS3-Mini, Ming-3.0-tts, VoxCPM2 and Reverb-TTS (≥ 0.6.11) |
 | **Piper** | [rhasspy/piper](https://github.com/rhasspy/piper) | MIT | Fast local ONNX neural text-to-speech engine |
 | **Pocket TTS** | [kyutai-labs/pocket-tts](https://github.com/kyutai-labs/pocket-tts) | MIT (code) | Local neural TTS and voice cloning runtime |
+| **FluidAudio** | [FluidInference/FluidAudio](https://github.com/FluidInference/FluidAudio) (v0.18.7) | Apache-2.0 | Swift runtime for Supertonic 3 on CoreML / the Neural Engine (v5) |
+| **kittenml** | [KittenML/KittenTTS](https://github.com/KittenML/KittenTTS) (0.9.9) | Apache-2.0 | Kitten TTS 2 runtime (ONNX Runtime, own venv) (v5) |
+| **kikiri-de-inference / mideki** | [ichDaheim/kikiri-german-inference](https://github.com/ichDaheim/kikiri-german-inference) (v0.8.0), [ichDaheim/mideki](https://github.com/ichDaheim/mideki) (1.6.0) | Apache-2.0 | kikiri-de runtime and German G2P (own venv); embeds an AudioSeal watermark (MIT, Meta) (v5) |
 | **FFmpeg** | [ffmpeg.org](https://ffmpeg.org) | LGPL v2.1+ / GPL v2+ | External CLI tool used for M4B/MP3 chapter encoding and loudness normalization |
 
 ---
@@ -30,8 +33,16 @@ AudiobookForge does not bundle large TTS model weights inside the application bi
 | **Phonon 40m (DE / EN / FR / ES)** | [gradium/phonon-40m-*](https://huggingface.co/gradium) | CC BY-NC 4.0 | Non-commercial use only |
 | **Phonon Voices Catalog** | [gradium/phonon-voices](https://huggingface.co/gradium/phonon-voices) | Apache-2.0 | Voice embeddings are Apache-2.0; output subject to Phonon model license |
 | **Pocket TTS (DE / EN / FR / ES / IT)** | [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts) | CC BY 4.0 | Yes, with attribution; voice cloning requires speaker consent |
-| **Supertonic M1** | [mlx-community/supertonic-3](https://huggingface.co/mlx-community/supertonic-3) | See model card (MIT runtime) | Check model card |
-| **OmniVoice** | [mlx-community/OmniVoice](https://huggingface.co/mlx-community/OmniVoice) | Apache-2.0 | Yes (Apache-2.0); voice cloning requires speaker consent |
+| **Supertonic 3 (M1–M5, F1–F5)** | [mlx-community/supertonic-3](https://huggingface.co/mlx-community/supertonic-3), [FluidInference/supertonic-3-coreml](https://huggingface.co/FluidInference/supertonic-3-coreml) | BigScience OpenRAIL-M | Yes, subject to the license's use restrictions |
+| **OmniVoice** | [k2-fsa/OmniVoice](https://huggingface.co/k2-fsa/OmniVoice), [mlx-community/OmniVoice](https://huggingface.co/mlx-community/OmniVoice) | CC BY-NC (model weights; code Apache-2.0) | **Non-commercial only** (official model card; corrected in v5) |
+| **Kokoro DE — Kerstin** | [cryptomilk/kokoro-german-kerstin](https://huggingface.co/cryptomilk/kokoro-german-kerstin) | Apache-2.0 (Kerstin dataset CC0) | Yes |
+| **Kokoro DE — Anna** | [software-mansion/Kokoro-82M-ExecuTorch](https://huggingface.co/software-mansion/Kokoro-82M-ExecuTorch) | Apache-2.0 | Yes |
+| **ZONOS3-Mini** | [mlx-community/ZONOS3-Mini](https://huggingface.co/mlx-community/ZONOS3-Mini) (Zyphra) | Apache-2.0 | Yes; voice cloning requires speaker consent |
+| **Ming-3.0-tts 0.5B** | [mlx-community/Ming-3.0-tts-0.5B-bf16](https://huggingface.co/mlx-community/Ming-3.0-tts-0.5B-bf16) (inclusionAI) | MIT | Yes; voice cloning requires speaker consent |
+| **VoxCPM2** | [mlx-community/VoxCPM2-8bit](https://huggingface.co/mlx-community/VoxCPM2-8bit) (OpenBMB) | Apache-2.0 | Yes; voice cloning requires speaker consent |
+| **Reverb-TTS** | [nativ-community/Reverb-TTS-bf16](https://huggingface.co/nativ-community/Reverb-TTS-bf16) (Software Mansion) | CC BY-NC 4.0 | **Non-commercial only** |
+| **Kitten TTS 2 nano** | [KittenML/kitten-tts-2-nano](https://huggingface.co/KittenML/kitten-tts-2-nano) | Apache-2.0 | Yes |
+| **kikiri-de (Heinrich, Anna)** | [junkstage/kikiri-de](https://huggingface.co/junkstage/kikiri-de) | Apache-2.0 | Yes; every output carries an inaudible AudioSeal AI watermark |
 
 ---
 

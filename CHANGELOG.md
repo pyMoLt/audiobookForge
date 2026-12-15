@@ -2,6 +2,32 @@
 
 All notable changes to **AudiobookForge** are documented in this file.
 
+## [5.0.0] - 2026-12-15
+
+### Added
+- **Six new TTS engines**: Kitten TTS 2 nano (ONNX, DE/EN/FR/ES/IT), kikiri-de (German, PyTorch/MPS), ZONOS3-Mini, Ming-3.0 TTS 0.5B, VoxCPM2 and Reverb-TTS (all MLX). Plus Kokoro German voices **Kerstin** and **Anna**.
+- **Supertonic 3 on the Neural Engine**: CoreML runtime via FluidAudio (in-process, no Python), MLX stays as fallback.
+- **Voice cloning across engines**: own voices from a recording or audio file, spoken by Reverb (default, non-commercial), ZONOS3, Pocket TTS, VoxCPM2, Ming or OmniVoice — engine choice per voice, license shown in every picker.
+- **"Describe a voice"**: VoxCPM2/Ming design a voice from a text description; the chosen candidate becomes a fixed clone, so the speaker stays constant across the whole book.
+- **Voice picker popover, license filter and engine/backend info**: grouped engines with speed tier and exact license, commercial/non-commercial filter in the gallery, backend + chip compatibility (M1–M5) per engine, 314 bundled voice previews mastered to −18 LUFS.
+- **Engines & Downloads: "Update" button** for outdated runtimes and older Phonon Core ML exports.
+- **Custom OpenAI-compatible LLM endpoint** alongside oMLX and LM Studio.
+
+### Changed — speed (measured on an M5 Pro, "Maximum" mode, real pipeline incl. mastering and M4B)
+- Supertonic 3 (CoreML, 8 steps) ~119×, Phonon ~138× (8 workers), Piper ~127× (was ~38×), Kitten ~90×, Kokoro ~53×, Pocket ~27×, kikiri ~28×, Reverb ~28×, ZONOS3 ~17×, Ming ~6.5×, VoxCPM2 ~3×.
+- **Piper**: one bridge process per chapter loads the voice once (was one `piper` process per sentence); ONNX threads shared out among workers (also Kitten).
+- **Post-processing**: `adeclick` removed from the TTS chain (it capped every worker at ~64× at 44.1 kHz; kept for microphone recordings), loudness measured while streaming instead of in an extra pass, write-behind between synthesis and encoding.
+- **Energy profiles graded**: *Maximum* uses all cores and workers, *Balanced* half of them at normal priority, *Battery saver* one worker on the efficiency cores (Supertonic CoreML / Phonon Neural Engine).
+- **Phonon**: `ptts` Swift package and Core ML exporter 0.9.0 — fresh Neural Engine exports run ~45 % faster (44× → 64× per worker).
+- Ming runs 6 instead of 10 diffusion steps (+40 %, same intelligibility); per-engine worker defaults from new measurements; fresh installs no longer start with only 2 workers.
+- LLM output allowance 1.25× input (was 0.6×, which cut off a third of EN→DE answers); runtimes updated (mlx-audio 0.6.11, mlx 0.32.5, ptts 0.9.0, piper-tts 1.9.1, torch 2.15, onnxruntime 1.32).
+
+### Fixed
+- Crash when a run was cancelled or paused while the background quality check still logged.
+- Settings sidebar now works with VoiceOver/keyboard; wrong MLX runtime version shown under Supertonic.
+
+---
+
 ## [4.4.0] - 2026-10-26
 
 ### Added

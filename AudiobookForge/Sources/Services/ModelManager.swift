@@ -75,6 +75,24 @@ final class ModelManager: @unchecked Sendable {
                 huggingFaceRepo: "semidark/kikiri-tts"
             ),
             ModelItem(
+                id: "kokoro-de-kerstin",
+                title: "Kokoro Deutsch: Kerstin",
+                subtitle: "Weibliche Stimme (kikiri, Kerstin-Datensatz)",
+                engineID: .kokoroGerman,
+                license: "Apache 2.0 (Daten CC0)",
+                estimatedSizeBytes: 330_000_000,
+                huggingFaceRepo: "cryptomilk/kokoro-german-kerstin"
+            ),
+            ModelItem(
+                id: "kokoro-de-anna",
+                title: "Kokoro Deutsch: Anna",
+                subtitle: "Weibliche Stimme (Software Mansion)",
+                engineID: .kokoroGerman,
+                license: "Apache 2.0",
+                estimatedSizeBytes: 330_000_000,
+                huggingFaceRepo: "software-mansion/Kokoro-82M-ExecuTorch"
+            ),
+            ModelItem(
                 id: "piper-de-thorsten-high",
                 title: "Piper: Thorsten High",
                 subtitle: "Höchste Audioauflösung für Piper (Deutsch)",
@@ -132,6 +150,10 @@ final class ModelManager: @unchecked Sendable {
             return germanKokoro.isVoiceReady("victoria")
         case "kokoro-de-thorsten":
             return germanKokoro.isVoiceReady("thorsten")
+        case "kokoro-de-anna":
+            return germanKokoro.isVoiceReady("anna")
+        case "kokoro-de-kerstin":
+            return germanKokoro.isVoiceReady("kerstin")
         case "piper-de-thorsten-high":
             return piper.isVoiceDownloaded("de_DE-thorsten-high")
         case "piper-de-thorsten-medium":
@@ -160,6 +182,10 @@ final class ModelManager: @unchecked Sendable {
             try await germanKokoro.install("victoria", onOutput: onOutput)
         case "kokoro-de-thorsten":
             try await germanKokoro.install("thorsten", onOutput: onOutput)
+        case "kokoro-de-anna":
+            try await germanKokoro.install("anna", onOutput: onOutput)
+        case "kokoro-de-kerstin":
+            try await germanKokoro.install("kerstin", onOutput: onOutput)
 
         case "piper-de-thorsten-high":
             if let voice = PiperVoiceCatalog.allVoices.first(where: { $0.id == "de_DE-thorsten-high" }) {
@@ -200,6 +226,9 @@ final class ModelManager: @unchecked Sendable {
             if fm.fileExists(atPath: dir.path) { try fm.removeItem(at: dir) }
         case "kokoro-de-thorsten":
             let dir = germanKokoro.modelDirectory(for: "thorsten")
+            if fm.fileExists(atPath: dir.path) { try fm.removeItem(at: dir) }
+        case "kokoro-de-kerstin", "kokoro-de-anna":
+            let dir = germanKokoro.modelDirectory(for: item.id == "kokoro-de-kerstin" ? "kerstin" : "anna")
             if fm.fileExists(atPath: dir.path) { try fm.removeItem(at: dir) }
 
         case "piper-de-thorsten-high":

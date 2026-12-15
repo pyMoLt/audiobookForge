@@ -39,8 +39,9 @@ final class LLMSettingsTests: XCTestCase {
         // Default: thinking off via the generic template switch, no budget.
         XCTAssertEqual((body["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"], false)
         XCTAssertNil(body["thinking_budget"])
-        // Automatic output allowance: 30k chars ≈ 10k tokens → 60% = 6000.
-        XCTAssertEqual(body["max_tokens"] as? Int, 6000)
+        // Automatic output allowance: 30k chars ≈ 10k tokens → 125% = 12 500
+        // (v5: 60 % cut off a third of EN→DE answers, measured on oMLX).
+        XCTAssertEqual(body["max_tokens"] as? Int, 12_500)
     }
 
     func testOverridesAndThinkingAreSent() {
@@ -100,10 +101,10 @@ final class LLMSettingsTests: XCTestCase {
         settings.paperTuning.summarizationChunkCharacterBudget = 75_000
         XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: nil), 75_000)
         XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 262_144), 75_000)
-        // 16k window, thinking off: (16384-1536)/1.6 = 9280 tokens → 27 840 chars
-        XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 16_384), 27_840)
+        // 16k window, thinking off: (16384-1536)/2.25 = 6599 tokens → 19 797 chars
+        XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 16_384), 19_797)
         settings.llmContextLimitTokens = 16_384
-        XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 262_144), 27_840)
+        XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 262_144), 19_797)
     }
 
     func testStripReasoning() {

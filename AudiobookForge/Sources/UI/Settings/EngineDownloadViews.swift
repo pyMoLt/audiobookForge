@@ -199,8 +199,15 @@ private struct EngineInventoryCard: View {
             HStack(alignment: .center, spacing: 10) {
                 Image(systemName: status.isReady ? "checkmark.circle.fill" : "circle.dashed")
                     .foregroundStyle(status.isReady ? .green : .secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: status.engine.shortName).flowFont(.callout, weight: .semibold)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: status.engine.shortName).flowFont(.callout, weight: .semibold)
+                        StatusBadge(
+                            text: "\(status.engine.shortLicense)\(status.engine.licenseUse == .nonCommercial ? " · " + L("NC") : "")",
+                            systemImage: status.engine.licenseUse == .nonCommercial ? "exclamationmark.triangle.fill" : "checkmark.seal.fill",
+                            tint: status.engine.licenseUse == .nonCommercial ? .orange : .secondary
+                        )
+                    }
                     Text(verbatim: message ?? summary).flowFont(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 8)
@@ -224,10 +231,18 @@ private struct EngineInventoryCard: View {
                 }
             }
             if isExpanded {
-                Label(status.engine.license, systemImage: "doc.text")
-                    .flowFont(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(status.engine.backendSummary, systemImage: "cpu")
+                        .flowFont(.caption).foregroundStyle(.secondary)
+                    Label(status.engine.license, systemImage: "doc.text")
+                        .flowFont(.caption).foregroundStyle(.secondary)
+                }
                 ForEach(status.components) { component in
-                    EngineComponentRow(component: component, sharedWithInstalled: sharedWith(component))
+                    EngineComponentRow(
+                        component: component,
+                        runtimeVersion: component.kind == .runtime ? (component.version ?? status.version) : nil,
+                        sharedWithInstalled: sharedWith(component)
+                    )
                 }
                 if !ownInstalled.isEmpty {
                     Button(role: .destructive) { confirmRemoveAll = true } label: {
@@ -302,6 +317,7 @@ private struct EngineInventoryCard: View {
 /// model is gated) or remove.
 private struct EngineComponentRow: View {
     let component: EngineComponent
+    var runtimeVersion: String? = nil
     let sharedWithInstalled: [TTSEngineID]
     @State private var working = false
     @State private var message: String?
@@ -321,6 +337,13 @@ private struct EngineComponentRow: View {
             if working {
                 ProgressView().controlSize(.small)
             } else if component.installed {
+                // v5: an installed piece that is older than tested (runtime
+                // version, Phonon Core ML export) updates in place.
+                if component.updateAvailable, component.install != nil {
+                    Button("Aktualisieren") { install() }
+                        .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
+                        .help(L("Neuere Version verfügbar — schneller und getestet"))
+                }
                 if component.remove != nil {
                     Button("Entfernen") { confirmRemove = true }
                         .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
@@ -364,7 +387,14 @@ private struct EngineComponentRow: View {
 
     private var detail: String {
         var parts = [component.sizeText]
-        parts.append(component.installed ? L("installiert") : L("nicht geladen"))
+        if component.installed && component.updateAvailable {
+            parts.append(L("Update verfügbar"))
+        }
+        if component.installed, let version = runtimeVersion, !version.isEmpty {
+            parts.append(L("installiert") + " (v\(version))")
+        } else {
+            parts.append(component.installed ? L("installiert") : L("nicht geladen"))
+        }
         if component.gatedRepo != nil && !component.installed { parts.append(L("Hugging-Face-Anmeldung")) }
         return parts.joined(separator: " · ")
     }

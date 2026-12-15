@@ -1,4 +1,58 @@
 import Foundation
+import Security
+
+/// Stores the API key for a user-configured OpenAI-compatible endpoint in the
+/// macOS login keychain so secrets never land in settings.json.
+enum CustomEndpointKeychain {
+    private static let service = "AudiobookForge.CustomLLM"
+    private static let account = "apiKey"
+
+    /// Test hook: replaces keychain lookup.
+    nonisolated(unsafe) static var keyOverride: String??
+
+    static var apiKey: String? {
+        if let keyOverride { return keyOverride }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data, let text = String(data: data, encoding: .utf8), !text.isEmpty else { return nil }
+        return text
+    }
+
+    static var hasKey: Bool { apiKey?.isEmpty == false }
+
+    static func save(_ key: String) throws {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        delete()
+        guard !trimmed.isEmpty else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: Data(trimmed.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+        ]
+        let status = SecItemAdd(query as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+
+    static func delete() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
 
 /// Whether the model should reason ("think") before answering. Sent via the
 /// generic `chat_template_kwargs.enable_thinking` switch that oMLX forwards
@@ -45,9 +99,12 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
     /// oMLX 0.7.0 that a tiny budget makes the model continue its reasoning
     /// inside the visible answer, which would end up being narrated.
     var thinkingBudgetTokens: Int = 4096
-    /// Optional OpenAI-style reasoning depth ("low", "medium", "high", …) for
+    /// Optional OpenAI-style reasoning depth ("low", "medium", "high", "xhigh") for
     /// models whose template understands it. Empty = not sent.
     var reasoningEffort: String = ""
+    /// Optional `chat_template_kwargs.preserve_thinking` switch (Qwen 4 / hybrid
+    /// reasoning models): nil = template default, true/false = explicitly sent.
+    var preserveThinking: Bool? = nil
 
     static let minimumThinkingBudget = 1024
 
@@ -55,7 +112,7 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case temperature, topP, topK, minP, presencePenalty, repetitionPenalty, seed
-        case maxOutputTokens, thinkingMode, thinkingBudgetTokens, reasoningEffort
+        case maxOutputTokens, thinkingMode, thinkingBudgetTokens, reasoningEffort, preserveThinking
     }
 
     init(from decoder: Decoder) throws {
@@ -72,11 +129,151 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
         thinkingMode = try c.decodeIfPresent(LLMThinkingMode.self, forKey: .thinkingMode) ?? d.thinkingMode
         thinkingBudgetTokens = try c.decodeIfPresent(Int.self, forKey: .thinkingBudgetTokens) ?? d.thinkingBudgetTokens
         reasoningEffort = try c.decodeIfPresent(String.self, forKey: .reasoningEffort) ?? d.reasoningEffort
+        preserveThinking = try c.decodeIfPresent(Bool.self, forKey: .preserveThinking)
     }
 
     var effectiveThinkingBudget: Int? {
         guard thinkingMode != .off, thinkingBudgetTokens > 0 else { return nil }
         return max(thinkingBudgetTokens, Self.minimumThinkingBudget)
+    }
+}
+
+/// Reusable per-model-family settings profile matched by a naming schema (v5):
+/// e.g. schema `"qwen4"` matches `"Qwen4-35B-A3B-UD-MLX-4bit"`, `"minimax"`
+/// matches `"MiniMax-M2-4bit"`. Overrides global provider generation options
+/// whenever enabled and matched (unless the user explicitly chose global for
+/// that model).
+struct LLMModelProfile: Codable, Identifiable, Sendable, Equatable {
+    var id: UUID = UUID()
+    var name: String
+    /// Case-/separator-insensitive schema pattern matched against model IDs.
+    var schemaPattern: String
+    var options: LLMGenerationOptions
+    var isEnabled: Bool = true
+
+    /// Normalizes a model ID or schema by lowercasing and stripping non-alphanumerics
+    /// so `"qwen4"` matches `"Qwen-4-35B-A3B"` and `"qwen4-mlx"`.
+    static func normalize(_ value: String) -> String {
+        value.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    func matches(modelID: String) -> Bool {
+        let needle = Self.normalize(schemaPattern)
+        let haystack = Self.normalize(modelID)
+        guard !needle.isEmpty, !haystack.isEmpty else { return false }
+        return haystack.contains(needle)
+    }
+
+    /// Infers a clean naming schema from any model ID (e.g. `"mlx-community/Qwen4-35B-A3B-4bit"` → `"qwen4"`,
+    /// `"MiniMax-M2-bf16"` → `"minimax"`, `"Qwen3.6-35B-A3B"` → `"qwen3"`).
+    static func inferredSchema(from modelID: String) -> String {
+        let base = modelID.split(separator: "/").last.map(String.init) ?? modelID
+        let norm = normalize(base)
+        let knownFamilies: [(prefix: String, schema: String)] = [
+            ("qwen4", "qwen4"),
+            ("qwen3", "qwen3"),
+            ("qwen2", "qwen2"),
+            ("minimax", "minimax"),
+            ("deepseek", "deepseek"),
+            ("llama4", "llama4"),
+            ("llama3", "llama3"),
+            ("gemma3", "gemma3"),
+            ("gemma2", "gemma2"),
+            ("mistral", "mistral"),
+            ("glm", "glm"),
+            ("kimi", "kimi"),
+            ("gptoss", "gpt-oss"),
+        ]
+        for family in knownFamilies where norm.contains(family.prefix) {
+            return family.schema
+        }
+        // Generic fallback: leading word/token before size/quant markers.
+        let tokens = base.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let stopTokens: Set<String> = ["mlx", "gguf", "4bit", "8bit", "bf16", "fp16", "q4", "q8", "ud", "instruct", "chat", "it", "thinking"]
+        let filtered = tokens.prefix { token in
+            !stopTokens.contains(token) && !(token.hasSuffix("b") && token.dropLast().allSatisfy(\.isNumber))
+        }
+        return filtered.prefix(2).joined(separator: "-")
+    }
+
+    /// Compact summary of key overrides shown in the profile list row.
+    var summary: String {
+        var parts: [String] = []
+        switch options.thinkingMode {
+        case .off: parts.append("No-Think")
+        case .on: parts.append(options.reasoningEffort.isEmpty ? "Thinking" : "Thinking (\(options.reasoningEffort))")
+        case .modelDefault: parts.append(L("Thinking: Standard"))
+        }
+        if let preserve = options.preserveThinking {
+            parts.append(preserve ? "preserve_thinking" : "no preserve")
+        }
+        if let t = options.temperature { parts.append(String(format: "Temp %.2f", t)) }
+        if let p = options.topP { parts.append(String(format: "Top P %.2f", p)) }
+        if let pp = options.presencePenalty { parts.append(String(format: "Presence %.1f", pp)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Built-in recommended presets for well-known model families (offered when a
+    /// matching model is connected or via "+ Vorlage hinzufügen").
+    static let builtInTemplates: [LLMModelProfile] = [
+        {
+            var opts = LLMGenerationOptions()
+            opts.thinkingMode = .off
+            opts.preserveThinking = false
+            opts.temperature = 0.7
+            opts.topP = 0.80
+            opts.topK = 20
+            opts.minP = 0.0
+            opts.presencePenalty = 1.5
+            opts.repetitionPenalty = 1.0
+            return LLMModelProfile(name: "Qwen 4 · Instruct (No-Think)", schemaPattern: "qwen4", options: opts)
+        }(),
+        {
+            var opts = LLMGenerationOptions()
+            opts.thinkingMode = .on
+            opts.reasoningEffort = "high"
+            opts.preserveThinking = false
+            opts.temperature = 1.0
+            opts.topP = 0.95
+            opts.topK = 20
+            opts.minP = 0.0
+            opts.presencePenalty = 0.0
+            opts.repetitionPenalty = 1.0
+            return LLMModelProfile(name: "Qwen 4 · Thinking", schemaPattern: "qwen4", options: opts)
+        }(),
+        {
+            var opts = LLMGenerationOptions()
+            opts.thinkingMode = .off
+            opts.preserveThinking = false
+            opts.temperature = 0.7
+            opts.topP = 0.80
+            opts.topK = 20
+            opts.minP = 0.0
+            opts.presencePenalty = 1.5
+            opts.repetitionPenalty = 1.0
+            return LLMModelProfile(name: "Qwen 3 · Instruct (No-Think)", schemaPattern: "qwen3", options: opts)
+        }(),
+        {
+            var opts = LLMGenerationOptions()
+            opts.thinkingMode = .off
+            opts.temperature = 0.6
+            opts.topP = 0.90
+            opts.presencePenalty = 0.0
+            return LLMModelProfile(name: "MiniMax", schemaPattern: "minimax", options: opts)
+        }(),
+        {
+            var opts = LLMGenerationOptions()
+            opts.thinkingMode = .on
+            opts.reasoningEffort = "medium"
+            opts.temperature = 0.6
+            opts.topP = 0.95
+            return LLMModelProfile(name: "DeepSeek", schemaPattern: "deepseek", options: opts)
+        }(),
+    ]
+
+    /// Best built-in template matching a model ID (nil when no known family matches).
+    static func recommendedTemplate(for modelID: String) -> LLMModelProfile? {
+        builtInTemplates.first { $0.matches(modelID: modelID) }
     }
 }
 
@@ -259,9 +456,18 @@ struct LLMClient: Sendable {
     /// summary of N input tokens rarely needs more than ~60% of N, plus the
     /// thinking budget (or a generous reserve if thinking is unbounded),
     /// clamped to what fits in the context window.
+    /// Output ceiling relative to the input tokens (see automaticMaxTokens).
+    static let outputAllowanceRatio = 1.25
+
     static func automaticMaxTokens(inputCharacters: Int, options: LLMGenerationOptions, contextWindow: Int?) -> Int {
         let inputTokens = estimatedTokens(forCharacters: inputCharacters)
-        var allowance = max(2048, Int(Double(inputTokens) * 0.6))
+        // 1.25x the input: measured 15.12.2026 (Time Machine, Qwen3.6-35B on
+        // oMLX, EN source -> DE output) the "condensed" text came out at
+        // 1.06x the input characters; with the former 0.6x, 16 of 41 answers
+        // hit the limit and were thrown away and regenerated in halves
+        // (~1/3 of the LLM time). max_tokens is only a ceiling, so a generous
+        // value costs nothing when the model stops earlier.
+        var allowance = max(2048, Int(Double(inputTokens) * Self.outputAllowanceRatio))
         if options.thinkingMode != .off {
             allowance += options.effectiveThinkingBudget ?? 16384
         }
@@ -294,18 +500,27 @@ struct LLMClient: Sendable {
         body["max_tokens"] = opts.maxOutputTokens
             ?? Self.automaticMaxTokens(inputCharacters: inputCharacters, options: opts, contextWindow: contextWindow)
 
+        var templateKwargs: [String: Bool] = [:]
         switch opts.thinkingMode {
         case .modelDefault:
             break
         case .on, .off:
-            body["chat_template_kwargs"] = ["enable_thinking": opts.thinkingMode == .on]
+            templateKwargs["enable_thinking"] = (opts.thinkingMode == .on)
+        }
+        if let preserve = opts.preserveThinking {
+            templateKwargs["preserve_thinking"] = preserve
+        }
+        if !templateKwargs.isEmpty {
+            body["chat_template_kwargs"] = templateKwargs
         }
         if opts.thinkingMode != .off {
             if settings.llmProvider == .omlx, let budget = opts.effectiveThinkingBudget {
                 body["thinking_budget"] = budget
             }
             let effort = opts.reasoningEffort.trimmingCharacters(in: .whitespaces)
-            if !effort.isEmpty { body["reasoning_effort"] = effort }
+            if !effort.isEmpty {
+                body["reasoning_effort"] = effort
+            }
         }
         return body
     }

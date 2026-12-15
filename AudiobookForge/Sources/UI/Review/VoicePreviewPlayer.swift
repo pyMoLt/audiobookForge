@@ -6,7 +6,7 @@ import AVFoundation
 /// this player feeds the buffer straight into AVAudioEngine — no preview
 /// files, instant replay from the cache.
 @MainActor
-final class VoicePreviewPlayer: ObservableObject {
+final class VoicePreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var isGenerating = false
     @Published var isPlaying = false
     @Published var errorMessage: String?
@@ -16,6 +16,8 @@ final class VoicePreviewPlayer: ObservableObject {
     private(set) var currentVoiceID: VoiceID?
 
     private var task: Task<Void, Never>?
+    private var finishTask: Task<Void, Never>?
+    private var filePlayer: AVAudioPlayer?
     private let engine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
     private var engineRunning = false
@@ -24,6 +26,7 @@ final class VoicePreviewPlayer: ObservableObject {
 
     init(service: VoicePreviewService = .shared) {
         self.service = service
+        super.init()
     }
 
     /// Play/stop toggle for a gallery row: re-clicking the busy voice
@@ -39,26 +42,30 @@ final class VoicePreviewPlayer: ObservableObject {
 
     func preview(text: String, engineID: TTSEngineID, voice: String, speed: Double, settings: AppSettings) {
         task?.cancel()
+        finishTask?.cancel()
         errorMessage = nil
         isGenerating = true
         stopPlayback()
         currentVoiceID = VoiceID(engine: engineID, voice: voice)
 
-        // v4: the bundled sample plays instantly, even before the engine
-        // is installed (only for the catalog's own sample text).
+        // v4/v5: play the bundled sample directly through Apple's native
+        // AVAudioPlayer (clean CoreAudio decoding/SRC, instant playback).
         if let sampleURL = VoiceSampleLibrary.url(for: VoiceID(engine: engineID, voice: voice), text: text),
-           let file = try? AVAudioFile(forReading: sampleURL),
-           let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
-           (try? file.read(into: buffer)) != nil {
+           let player = try? AVAudioPlayer(contentsOf: sampleURL) {
             isGenerating = false
-            play(buffer)
+            player.delegate = self
+            player.prepareToPlay()
+            filePlayer = player
+            player.play()
+            isPlaying = true
             return
         }
 
-        let sampleText = String(SentenceSplitter.split(text)
-            .prefix(max(1, settings.voicePreviewSentenceCount))
-            .joined(separator: " ")
-            .prefix(max(40, settings.voicePreviewMaxCharacters)))
+        let sampleText = Self.buildSampleText(
+            from: text,
+            maxSentences: max(1, settings.voicePreviewSentenceCount),
+            maxCharacters: max(40, settings.voicePreviewMaxCharacters)
+        )
         guard !sampleText.isEmpty else {
             isGenerating = false
             errorMessage = "Kein Text für eine Vorschau gefunden."
@@ -86,7 +93,17 @@ final class VoicePreviewPlayer: ObservableObject {
         }
     }
 
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let finishedID = ObjectIdentifier(player)
+        Task { @MainActor [weak self] in
+            guard let self, let current = self.filePlayer, ObjectIdentifier(current) == finishedID else { return }
+            self.isPlaying = false
+            self.filePlayer = nil
+        }
+    }
+
     private func play(_ buffer: AVAudioPCMBuffer) {
+        finishTask?.cancel()
         do {
             if !engineRunning {
                 engine.attach(playerNode)
@@ -102,7 +119,7 @@ final class VoicePreviewPlayer: ObservableObject {
 
             // Reset the button when the clip ends.
             let duration = Double(buffer.frameLength) / buffer.format.sampleRate
-            Task { [weak self] in
+            finishTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000) + 200_000_000)
                 guard let self, !Task.isCancelled else { return }
                 self.isPlaying = false
@@ -114,13 +131,42 @@ final class VoicePreviewPlayer: ObservableObject {
 
     func stop() {
         task?.cancel()
+        finishTask?.cancel()
         stopPlayback()
         isPlaying = false
         isGenerating = false
         currentVoiceID = nil
     }
 
+    /// Selects up to `maxSentences` whole sentences within `maxCharacters`
+    /// without ever slicing a word in half.
+    nonisolated static func buildSampleText(from text: String, maxSentences: Int, maxCharacters: Int) -> String {
+        let sentences = SentenceSplitter.split(text).prefix(max(1, maxSentences))
+        var chosen: [String] = []
+        var length = 0
+        for sentence in sentences {
+            let trimmed = sentence.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let extra = chosen.isEmpty ? trimmed.count : trimmed.count + 1
+            if !chosen.isEmpty && length + extra > maxCharacters { break }
+            chosen.append(trimmed)
+            length += extra
+        }
+        let joined = chosen.joined(separator: " ")
+        guard joined.count > maxCharacters else { return joined }
+        let prefix = joined.prefix(maxCharacters)
+        if let lastSpace = prefix.lastIndex(of: " "), lastSpace > prefix.startIndex {
+            return String(prefix[..<lastSpace])
+        }
+        return String(prefix)
+    }
+
     private func stopPlayback() {
+        if let filePlayer {
+            filePlayer.delegate = nil
+            filePlayer.stop()
+            self.filePlayer = nil
+        }
         if playerNode.isPlaying {
             playerNode.stop()
         }

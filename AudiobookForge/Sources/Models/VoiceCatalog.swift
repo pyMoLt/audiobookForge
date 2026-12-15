@@ -46,16 +46,61 @@ enum VoiceGender: String, Codable, Sendable {
     }
 }
 
+/// Rough synthesis speed tiers on Apple Silicon (Maximum mode throughput).
 enum VoiceSpeed: String, Codable, Sendable {
+    /// > 50× real time (Supertonic 3 ~181×, Phonon ~100×, Piper ~70×, Kokoro ~55×, Apple System)
     case veryFast = "sehr schnell"
-    case nearRealtime = "nah an echtzeit"
-    case realtime = "echtzeit"
+    /// 30–50× real time (Kitten ~40×, Reverb ~36×, Pocket ~33×, kikiri ~32×)
+    case fast = "schnell"
+    /// 10–30× real time (ZONOS3 ~18×)
+    case aboveRealtime = "über Echtzeit"
+    /// 1–10× real time (Ming-3.0 ~5.7×, VoxCPM2 ~2.7×, OmniVoice ~1.8×)
+    case realtime = "Echtzeit"
+    /// < 1× real time
+    case underRealtime = "unter Echtzeit"
 
     var label: String {
         switch self {
         case .veryFast: return L("Sehr schnell")
-        case .nearRealtime: return L("Nah an Echtzeit")
+        case .fast: return L("Schnell")
+        case .aboveRealtime: return L("Über Echtzeit")
         case .realtime: return L("Echtzeit")
+        case .underRealtime: return L("Unter Echtzeit")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .veryFast: return L("> 50× Echtzeit im Maximalmodus")
+        case .fast: return L("30–50× Echtzeit im Maximalmodus")
+        case .aboveRealtime: return L("10–30× Echtzeit im Maximalmodus")
+        case .realtime: return L("1–10× Echtzeit")
+        case .underRealtime: return L("< 1× Echtzeit")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .veryFast: return "bolt.fill"
+        case .fast: return "hare"
+        case .aboveRealtime: return "gauge.with.dots.needle.67percent"
+        case .realtime: return "clock"
+        case .underRealtime: return "tortoise"
+        }
+    }
+
+    static func forEngine(_ engine: TTSEngineID) -> VoiceSpeed {
+        switch engine {
+        // v5 max-mode measurements (M5 Pro, 15.12.2026): Supertonic 175x,
+        // Phonon 142x, Piper and Kitten >100x with threads shared out, Kokoro 54x.
+        case .appleSystem, .supertonic3, .phonon, .piper, .kitten, .kokoro, .kokoroGerman, .kokoroThorsten:
+            return .veryFast
+        case .reverb, .pocketTTS, .kikiri:
+            return .fast
+        case .zonos3:
+            return .aboveRealtime
+        case .ming3, .voxCPM2, .omniVoice:
+            return .realtime
         }
     }
 }
@@ -76,18 +121,7 @@ struct VoiceProfile: Identifiable, Sendable, Equatable {
     /// Voices presented up front rather than under "More voices".
     let featured: Bool
 
-    var speed: VoiceSpeed {
-        switch id.engine {
-        case .kokoro, .kokoroGerman, .kokoroThorsten, .supertonic3:
-            return .veryFast
-        case .piper:
-            return .realtime
-        case .omniVoice:
-            return .nearRealtime
-        case .appleSystem, .phonon, .pocketTTS:
-            return .veryFast
-        }
-    }
+    var speed: VoiceSpeed { VoiceSpeed.forEngine(id.engine) }
 
     var languageGroup: String {
         switch String(languageCode.prefix(2)) {
@@ -127,7 +161,7 @@ enum VoiceCatalog {
     }
 
     /// Built once per launch (system voices installed later show up after a restart).
-    static let allProfiles: [VoiceProfile] = kokoroEnglish + kokoroRomance + kokoroGerman + piperGerman + piperEnglish + supertonic + omniVoice + phonon + pocket + appleSystemVoices
+    static let allProfiles: [VoiceProfile] = kokoroEnglish + kokoroRomance + kokoroGerman + piperGerman + piperEnglish + supertonic + omniVoice + phonon + pocket + MLXAudioModels.profiles + SidecarEngine.profiles + appleSystemVoices
 
     // Kokoro EN — quality from the model card's VOICES.md grades.
     private static let kokoroEnglish: [VoiceProfile] = [
@@ -164,6 +198,9 @@ enum VoiceCatalog {
     private static let kokoroGerman: [VoiceProfile] = [
         VoiceProfile(id: VoiceID(engine: .kokoroGerman, voice: "martin"), displayName: "Martin", languageCode: "de", gender: .male, tags: ["warm", "Erzähler"], quality: .top, sampleText: germanSampleText, featured: true),
         VoiceProfile(id: VoiceID(engine: .kokoroGerman, voice: "victoria"), displayName: "Victoria", languageCode: "de", gender: .female, tags: ["klar", "Erzählerin"], quality: .good, sampleText: germanSampleText, featured: true),
+        // v5: Kerstin (kikiri fine-tune, CC0 dataset) and Anna (Software Mansion fine-tune).
+        VoiceProfile(id: VoiceID(engine: .kokoroGerman, voice: "kerstin"), displayName: "Kerstin", languageCode: "de", gender: .female, tags: ["klar", "Erzählerin"], quality: .good, sampleText: germanSampleText, featured: false),
+        VoiceProfile(id: VoiceID(engine: .kokoroGerman, voice: "anna"), displayName: "Anna", languageCode: "de", gender: .female, tags: ["freundlich"], quality: .ok, sampleText: germanSampleText, featured: false),
         VoiceProfile(id: VoiceID(engine: .kokoroThorsten, voice: "thorsten"), displayName: "Thorsten", languageCode: "de", gender: .male, tags: ["ruhig"], quality: .good, sampleText: germanSampleText, featured: true),
     ]
 
@@ -195,10 +232,51 @@ enum VoiceCatalog {
         VoiceProfile(id: VoiceID(engine: .piper, voice: "en_GB-alba-medium"), displayName: "Alba", languageCode: "en-GB", gender: .female, tags: ["britisch"], quality: .ok, sampleText: sample(for: "en"), featured: false),
     ]
 
-    // Supertonic 3 (MLX)
-    private static let supertonic: [VoiceProfile] = [
-        VoiceProfile(id: VoiceID(engine: .supertonic3, voice: "M1"), displayName: "Supertonic M1", languageCode: "de", gender: .male, tags: ["MLX"], quality: .good, sampleText: germanSampleText, featured: true),
-    ]
+    // Supertonic 3 (CoreML / Neural Engine + MLX fallback) — all 10 built-in voices
+    // for German (bare IDs M1–F5 for backwards compatibility) and English, plus
+    // Henrik (M1) & Clara (F1) for French, Spanish and Italian.
+    private static let supertonic: [VoiceProfile] = {
+        var result: [VoiceProfile] = []
+        for s in SupertonicEngine.speakerNames {
+            result.append(VoiceProfile(
+                id: VoiceID(engine: .supertonic3, voice: s.id),
+                displayName: s.name,
+                languageCode: "de",
+                gender: s.female ? .female : .male,
+                tags: ["Neural Engine"],
+                quality: .good,
+                sampleText: germanSampleText,
+                featured: s.featured
+            ))
+        }
+        for s in SupertonicEngine.speakerNames {
+            result.append(VoiceProfile(
+                id: VoiceID(engine: .supertonic3, voice: "en/\(s.id)"),
+                displayName: s.name,
+                languageCode: "en",
+                gender: s.female ? .female : .male,
+                tags: ["Neural Engine"],
+                quality: .good,
+                sampleText: sample(for: "en"),
+                featured: s.featured
+            ))
+        }
+        for lang in ["fr", "es", "it"] {
+            for s in SupertonicEngine.speakerNames where s.featured {
+                result.append(VoiceProfile(
+                    id: VoiceID(engine: .supertonic3, voice: "\(lang)/\(s.id)"),
+                    displayName: s.name,
+                    languageCode: lang,
+                    gender: s.female ? .female : .male,
+                    tags: ["Neural Engine"],
+                    quality: .good,
+                    sampleText: sample(for: lang),
+                    featured: true
+                ))
+            }
+        }
+        return result
+    }()
 
     // Phonon 40m (Gradium, v4): Gradium's catalog for DE/EN/FR/ES; the top
     // two per locale and gender (Gradium's ranking) are featured.

@@ -170,7 +170,7 @@ struct PlayerView: View {
         ToolbarItem(placement: .principal) {
             SegmentedPills(selection: presetBinding, options: LayoutPreset.allCases.map {
                 PillOption(value: Optional($0), label: $0.label, systemImage: $0.systemImage)
-            }, size: .small)
+            }, size: .small, showsContainer: false)
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Toggle(isOn: $showChapters) {
