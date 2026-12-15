@@ -3,13 +3,24 @@ import Foundation
 enum LLMProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
     case lmStudio
     case omlx
+    case custom
 
     var id: String { rawValue }
-    var displayName: String { self == .lmStudio ? "LM Studio" : "oMLX" }
-    /// LM Studio's documented default; for oMLX whatever its own config
-    /// says (falls back to oMLX's default 8000).
+    var displayName: String {
+        switch self {
+        case .lmStudio: return "LM Studio"
+        case .omlx: return "oMLX"
+        case .custom: return L("Eigener Endpunkt")
+        }
+    }
+    /// Default base URL per provider: LM Studio's documented default,
+    /// oMLX's own local config (fallback 8000), or a generic OpenAI-compatible URL.
     var defaultBaseURL: String {
-        self == .lmStudio ? "http://localhost:1234/v1" : (OMLXLocalConfig.serverBaseURL() ?? "http://127.0.0.1:8000/v1")
+        switch self {
+        case .lmStudio: return "http://localhost:1234/v1"
+        case .omlx: return OMLXLocalConfig.serverBaseURL() ?? "http://127.0.0.1:8000/v1"
+        case .custom: return "http://localhost:8080/v1"
+        }
     }
 }
 
@@ -383,7 +394,13 @@ struct AppSettings: Codable, Sendable, Equatable {
     var kokoroThorstenSpeed: Double = 1.0
     var supertonicVoice: String = "M1"
     var supertonicSpeed: Double = 1.0
+    /// 8 denoising steps (FluidAudio's default; the lab's 181x were measured
+    /// with 8). Adjustable 1…20 under Sprechfluss → Tempo & Engine-Feintuning.
     var supertonicSteps: Int = 8
+    /// One-time migrations of the speed defaults. 1: earlier worker counts
+    /// 2→4 (and, briefly, Supertonic 8→5 steps). 2: Supertonic back to 8 steps
+    /// for installs that revision 1 had moved to 5 (175x in max mode is plenty, quality first).
+    var v5SpeedDefaultsRevision: Int = 2
     var supertonicChunkCharacters: Int = 250
     var supertonicPauseSeconds: Double = 0.4
     /// Number of chapters synthesized in parallel (1...4). 2 gives the optimal throughput on Apple Silicon.
@@ -396,6 +413,9 @@ struct AppSettings: Codable, Sendable, Equatable {
     var phononSpeed: Double = 1.0
     /// Pocket TTS: "<lang>/<name>"; 24-layer models (slower, better).
     var pocketVoice: String = "de/juergen"
+    /// chosen voice per mlx-audio engine (ZONOS3, Ming, VoxCPM2, Reverb),
+    /// keyed by engine raw value; "<lang>/<name>" or "clone:<uuid>".
+    var mlxAudioVoices: [String: String] = [:]
     var pocketHighQuality: Bool = false
     /// Expression: sampling temperature of Phonon and Pocket TTS —
     /// lower = calmer and steadier, higher = livelier, less predictable.
@@ -417,7 +437,16 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// keep the former global setting; new engines start at their measured
     /// optimum.
     func ttsWorkers(for engine: TTSEngineID) -> Int {
-        let fallback = engine.isPreV4 ? ttsParallelWorkers : engine.recommendedWorkers
+        // Same rule as the upgrade seeding in init(from:), so a fresh install
+        // runs the measured optimum right away (before, a new install ran
+        // Supertonic/Kokoro/Piper with the legacy 2 workers until the
+        // settings were saved and reloaded). An explicit single worker stays 1.
+        let fallback: Int
+        if engine.isPreV4 {
+            fallback = ttsParallelWorkers <= 1 ? 1 : max(ttsParallelWorkers, engine.recommendedWorkers)
+        } else {
+            fallback = engine.recommendedWorkers
+        }
         return max(1, min(engine.maxWorkers, ttsWorkersByEngine[engine.rawValue] ?? fallback))
     }
 
@@ -444,6 +473,13 @@ struct AppSettings: Codable, Sendable, Equatable {
         case .pocketTTS:
             // ~1.0 GB per process, 2.4 GB with the 24-layer models.
             return max(4.0, Double(workers) * (pocketHighQuality ? 2.8 : 1.3) + 1.5)
+        // mlx-audio models (weights + activations per process).
+        case .zonos3: return max(4.0, Double(workers) * 2.5 + 2.0)
+        case .reverb: return max(4.0, Double(workers) * 3.0 + 2.0)
+        case .ming3: return max(6.0, Double(workers) * 5.0 + 2.0)
+        case .kitten: return max(3.0, Double(workers) * 1.0 + 1.5)
+        case .kikiri: return max(4.0, Double(workers) * 1.5 + 1.5)
+        case .voxCPM2: return max(6.0, Double(workers) * 5.0 + 2.0)
         }
     }
 
@@ -498,7 +534,9 @@ struct AppSettings: Codable, Sendable, Equatable {
 
     /// Which cloning-capable engine renders the user's cloned voices
     /// ("clone:<id>" voice strings): OmniVoice.
-    var preferredCloneEngine: TTSEngineID = .pocketTTS
+    /// Default clone engine: Reverb — fastest and
+    /// most constant clone, non-commercial; the gallery labels it as such.
+    var preferredCloneEngine: TTSEngineID = .reverb
 
     /// OmniVoice (k2-fsa, MLX): iterative unmasking steps — fewer = faster,
     /// lower quality. 32 is the model default, 16 the fast lane.
@@ -539,12 +577,25 @@ struct AppSettings: Codable, Sendable, Equatable {
     var omlxBaseURL: String = LLMProviderID.omlx.defaultBaseURL
     var omlxAPIKey: String = OMLXLocalConfig.serverAPIKey() ?? ""
     var omlxModel: String = ""
+    /// OpenAI-compatible custom endpoint; API key lives in Keychain (`CustomEndpointKeychain`).
+    var customLLMBaseURL: String = LLMProviderID.custom.defaultBaseURL
+    var customLLMModel: String = ""
     /// Per-provider generation overrides; nil fields = server/model preset.
     /// Temperature 0.4 overrides the model preset by default (measured): at the preset's 0.7 the same paper came back with 4 vs.
     /// 9 chapters between runs; lower is more stable for condensing.
     /// Everything else stays on the server/model preset.
     var omlxGeneration = AppSettings.defaultGenerationOptions
     var lmStudioGeneration = AppSettings.defaultGenerationOptions
+    var customLLMGeneration = AppSettings.defaultGenerationOptions
+    /// Optional per-model generation overrides keyed by `"<provider>:<modelID>"`.
+    /// When present for the active model, takes precedence over the provider default.
+    var llmPerModelGeneration: [String: LLMGenerationOptions] = [:]
+    /// Saved schema-based model profiles (e.g. `"qwen4"`, `"minimax"`).
+    /// Matched automatically by model ID; overrides global provider defaults unless opted out.
+    var llmModelProfiles: [LLMModelProfile] = []
+    /// Model keys (`"<provider>:<modelID>"`) where the user explicitly chose global defaults
+    /// over a matching schema profile.
+    var llmSchemaOptOutModels: [String] = []
 
     static var defaultGenerationOptions: LLMGenerationOptions {
         var options = LLMGenerationOptions()
@@ -556,6 +607,7 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// with many chapters; LM Studio serializes, so 1 there.
     var omlxParallelRequests: Int = 2
     var lmStudioParallelRequests: Int = 1
+    var customLLMParallelRequests: Int = 2
     var llmContextLimitTokens: Int = 0 // 0 = automatic (server-reported context window)
     var llmRequestTimeoutSeconds: Double = 900
     var llmConnectionTimeoutSeconds: Double = 5
@@ -570,22 +622,114 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// Automatically stops oMLX background server after vision/summary passes to free unified memory before TTS synthesis.
     var autoUnloadOMLXAfterPass: Bool = false
 
-    var activeLLMBaseURL: String { llmProvider == .omlx ? omlxBaseURL : llmBaseURL }
-    var activeLLMAPIKey: String {
-        if llmProvider == .omlx {
-            return omlxAPIKey.isEmpty ? (OMLXLocalConfig.serverAPIKey() ?? "") : omlxAPIKey
+    static func perModelGenerationKey(provider: LLMProviderID, model: String) -> String {
+        "\(provider.rawValue):\(model)"
+    }
+
+    var activePerModelGenerationKey: String? {
+        let model = activeLLMModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !model.isEmpty else { return nil }
+        return Self.perModelGenerationKey(provider: llmProvider, model: model)
+    }
+
+    var hasActivePerModelGeneration: Bool {
+        guard let key = activePerModelGenerationKey else { return false }
+        return llmPerModelGeneration[key] != nil
+    }
+
+    var providerGenerationOptions: LLMGenerationOptions {
+        get {
+            switch llmProvider {
+            case .omlx: return omlxGeneration
+            case .lmStudio: return lmStudioGeneration
+            case .custom: return customLLMGeneration
+            }
         }
-        return llmAPIKey
+        set {
+            switch llmProvider {
+            case .omlx: omlxGeneration = newValue
+            case .lmStudio: lmStudioGeneration = newValue
+            case .custom: customLLMGeneration = newValue
+            }
+        }
+    }
+
+    var activeLLMBaseURL: String {
+        switch llmProvider {
+        case .omlx: return omlxBaseURL
+        case .lmStudio: return llmBaseURL
+        case .custom: return customLLMBaseURL
+        }
+    }
+    var activeLLMAPIKey: String {
+        switch llmProvider {
+        case .omlx:
+            return omlxAPIKey.isEmpty ? (OMLXLocalConfig.serverAPIKey() ?? "") : omlxAPIKey
+        case .lmStudio:
+            return llmAPIKey
+        case .custom:
+            return CustomEndpointKeychain.apiKey ?? ""
+        }
     }
     var activeLLMModel: String {
-        get { llmProvider == .omlx ? omlxModel : llmModel }
-        set { if llmProvider == .omlx { omlxModel = newValue } else { llmModel = newValue } }
+        get {
+            switch llmProvider {
+            case .omlx: return omlxModel
+            case .lmStudio: return llmModel
+            case .custom: return customLLMModel
+            }
+        }
+        set {
+            switch llmProvider {
+            case .omlx: omlxModel = newValue
+            case .lmStudio: llmModel = newValue
+            case .custom: customLLMModel = newValue
+            }
+        }
     }
+    /// Best enabled schema profile matching `model` (longest schema pattern wins).
+    func matchingModelProfile(for model: String) -> LLMModelProfile? {
+        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return llmModelProfiles
+            .filter { $0.isEnabled && $0.matches(modelID: trimmed) }
+            .max { LLMModelProfile.normalize($0.schemaPattern).count < LLMModelProfile.normalize($1.schemaPattern).count }
+    }
+
+    /// The schema profile currently overriding global defaults for the active model, if any.
+    var activeModelProfile: LLMModelProfile? {
+        guard let key = activePerModelGenerationKey, !llmSchemaOptOutModels.contains(key) else { return nil }
+        return matchingModelProfile(for: activeLLMModel)
+    }
+
     var activeGenerationOptions: LLMGenerationOptions {
-        get { llmProvider == .omlx ? omlxGeneration : lmStudioGeneration }
-        set { if llmProvider == .omlx { omlxGeneration = newValue } else { lmStudioGeneration = newValue } }
+        get {
+            if let profile = activeModelProfile {
+                return profile.options
+            }
+            if let key = activePerModelGenerationKey, let override = llmPerModelGeneration[key] {
+                return override
+            }
+            return providerGenerationOptions
+        }
+        set {
+            if let profile = activeModelProfile,
+               let index = llmModelProfiles.firstIndex(where: { $0.id == profile.id }) {
+                llmModelProfiles[index].options = newValue
+            } else if let key = activePerModelGenerationKey, llmPerModelGeneration[key] != nil {
+                llmPerModelGeneration[key] = newValue
+            } else {
+                providerGenerationOptions = newValue
+            }
+        }
     }
-    var activeParallelRequests: Int { max(1, llmProvider == .omlx ? omlxParallelRequests : lmStudioParallelRequests) }
+    var activeParallelRequests: Int {
+        switch llmProvider {
+        case .omlx: return max(1, omlxParallelRequests)
+        case .lmStudio: return max(1, lmStudioParallelRequests)
+        case .custom: return max(1, customLLMParallelRequests)
+        }
+    }
 
     /// The engine's expression value, nil where there is none.
     func expression(for engine: TTSEngineID) -> Double? {
@@ -610,6 +754,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         case .supertonic3: supertonicVoice = voice.voice
         case .phonon: phononVoice = voice.voice
         case .pocketTTS: pocketVoice = voice.voice
+        case .zonos3, .ming3, .voxCPM2, .reverb, .kitten, .kikiri: mlxAudioVoices[voice.engine.rawValue] = voice.voice
         case .kokoroThorsten, .omniVoice, .appleSystem: break
         }
     }
@@ -625,6 +770,13 @@ struct AppSettings: Codable, Sendable, Equatable {
         case .appleSystem: return AppleSpeechEngine.automaticVoice
         case .phonon: return phononVoice
         case .pocketTTS: return pocketVoice
+        case .kitten: return mlxAudioVoices[engine.rawValue] ?? "de/Paul"
+        case .kikiri: return mlxAudioVoices[engine.rawValue] ?? "Heinrich"
+        case .zonos3, .ming3, .voxCPM2, .reverb:
+            if let stored = mlxAudioVoices[engine.rawValue] { return stored }
+            // Clone-only engines (VoxCPM2) have no built-in default voice.
+            guard let spec = MLXAudioModels.spec(for: engine), let first = spec.voices.first, let language = first.languages.first else { return "" }
+            return MLXAudioSpec.voiceID(language: language, name: first.name)
         }
     }
 
@@ -687,6 +839,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         case .appleSystem: return 1.0
         case .phonon: return phononSpeed
         case .pocketTTS: return 1.0 // Pocket TTS hat keinen Tempo-Parameter
+        case .zonos3, .ming3, .voxCPM2, .reverb, .kitten, .kikiri: return 1.0
         }
     }
 
@@ -700,8 +853,8 @@ struct AppSettings: Codable, Sendable, Equatable {
         guard window > 0 else { return configured }
         let options = activeGenerationOptions
         let thinkingReserve = options.thinkingMode == .off ? 0 : (options.effectiveThinkingBudget ?? 16384)
-        // input + 0.6*input (summary) + thinking + prompt overhead <= window
-        let inputTokens = max(500, Int(Double(window - thinkingReserve - 1536) / 1.6))
+        // input + ratio*input (summary) + thinking + prompt overhead <= window
+        let inputTokens = max(500, Int(Double(window - thinkingReserve - 1536) / (1 + LLMClient.outputAllowanceRatio)))
         return min(configured, inputTokens * 3)
     }
 
@@ -907,12 +1060,13 @@ struct AppSettings: Codable, Sendable, Equatable {
         case soundEffectsEnabled, owlPostEnabled, loadingQuipsEnabled, lesserDogEnabled, pixelMode, unlockedAchievements, dogPets
         case sidebarGrouping
         case kokoroGermanVoice, kokoroGermanSpeed, kokoroThorstenSpeed
-        case supertonicVoice, supertonicSpeed, supertonicSteps, supertonicChunkCharacters, supertonicPauseSeconds, ttsParallelWorkers
-        case ttsWorkersByEngine, phononVoice, phononSpeed, pocketVoice, pocketHighQuality, defaultVoicesByLanguage
+        case supertonicVoice, supertonicSpeed, supertonicSteps, v5SpeedDefaultsRevision, supertonicChunkCharacters, supertonicPauseSeconds, ttsParallelWorkers
+        case ttsWorkersByEngine, phononVoice, phononSpeed, pocketVoice, pocketHighQuality, defaultVoicesByLanguage, mlxAudioVoices
         case phononTemperature, pocketTemperature, phononEnglish31m, phononRefinementSteps
         case ramWatchdogEnabled, ramWatchdogAuto, ramWatchdogManualLimitGB
         case llmBaseURL, llmAPIKey, llmModel, llmProvider
         case omlxBaseURL, omlxAPIKey, omlxModel
+        case customLLMBaseURL, customLLMModel, customLLMGeneration, customLLMParallelRequests, llmPerModelGeneration, llmModelProfiles, llmSchemaOptOutModels
         case omlxGeneration, lmStudioGeneration, omlxParallelRequests, lmStudioParallelRequests
         case llmContextLimitTokens, llmRequestTimeoutSeconds, llmConnectionTimeoutSeconds
         case llmVisionTimeoutSeconds, llmVisionThinkingMode, llmVisionModelOverride, correctImplausibleServerPresets
@@ -951,11 +1105,26 @@ struct AppSettings: Codable, Sendable, Equatable {
         kokoroThorstenSpeed = try container.decodeIfPresent(Double.self, forKey: .kokoroThorstenSpeed) ?? d.kokoroThorstenSpeed
         supertonicVoice = try container.decodeIfPresent(String.self, forKey: .supertonicVoice) ?? d.supertonicVoice
         supertonicSpeed = try container.decodeIfPresent(Double.self, forKey: .supertonicSpeed) ?? d.supertonicSpeed
-        supertonicSteps = try container.decodeIfPresent(Int.self, forKey: .supertonicSteps) ?? d.supertonicSteps
+        let storedSpeedRevision = try container.decodeIfPresent(Int.self, forKey: .v5SpeedDefaultsRevision) ?? 0
+        let decodedSteps = try container.decodeIfPresent(Int.self, forKey: .supertonicSteps) ?? d.supertonicSteps
+        supertonicSteps = (storedSpeedRevision == 1 && decodedSteps == 5) ? d.supertonicSteps : decodedSteps
+        v5SpeedDefaultsRevision = max(storedSpeedRevision, d.v5SpeedDefaultsRevision)
         supertonicChunkCharacters = try container.decodeIfPresent(Int.self, forKey: .supertonicChunkCharacters) ?? d.supertonicChunkCharacters
         supertonicPauseSeconds = try container.decodeIfPresent(Double.self, forKey: .supertonicPauseSeconds) ?? d.supertonicPauseSeconds
         // An empty map comes from early builds: migrate it too.
-        if let stored = try container.decodeIfPresent([String: Int].self, forKey: .ttsWorkersByEngine), !stored.isEmpty {
+        if var stored = try container.decodeIfPresent([String: Int].self, forKey: .ttsWorkersByEngine), !stored.isEmpty {
+            if storedSpeedRevision < 1 {
+                for engine in [TTSEngineID.supertonic3, .kokoro, .kokoroGerman, .kokoroThorsten, .piper] {
+                    if stored[engine.rawValue] == 2 {
+                        stored[engine.rawValue] = engine.recommendedWorkers
+                    }
+                }
+            }
+            // Revision 2: Piper's per-chapter bridge scales to 8 workers;
+            // lift the revision-1 value (4), keep any other own choice.
+            if storedSpeedRevision < 2, stored[TTSEngineID.piper.rawValue] == 4 {
+                stored[TTSEngineID.piper.rawValue] = TTSEngineID.piper.recommendedWorkers
+            }
             ttsWorkersByEngine = stored
         } else {
             let ttsParallelWorkers = try container.decodeIfPresent(Int.self, forKey: .ttsParallelWorkers) ?? d.ttsParallelWorkers
@@ -971,6 +1140,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         phononVoice = try container.decodeIfPresent(String.self, forKey: .phononVoice) ?? d.phononVoice
         phononSpeed = try container.decodeIfPresent(Double.self, forKey: .phononSpeed) ?? d.phononSpeed
         pocketVoice = try container.decodeIfPresent(String.self, forKey: .pocketVoice) ?? d.pocketVoice
+        mlxAudioVoices = try container.decodeIfPresent([String: String].self, forKey: .mlxAudioVoices) ?? d.mlxAudioVoices
         pocketHighQuality = try container.decodeIfPresent(Bool.self, forKey: .pocketHighQuality) ?? d.pocketHighQuality
         phononTemperature = try container.decodeIfPresent(Double.self, forKey: .phononTemperature) ?? d.phononTemperature
         pocketTemperature = try container.decodeIfPresent(Double.self, forKey: .pocketTemperature) ?? d.pocketTemperature
@@ -1033,6 +1203,13 @@ struct AppSettings: Codable, Sendable, Equatable {
         omlxBaseURL = try container.decodeIfPresent(String.self, forKey: .omlxBaseURL) ?? d.omlxBaseURL
         omlxAPIKey = try container.decodeIfPresent(String.self, forKey: .omlxAPIKey) ?? d.omlxAPIKey
         omlxModel = try container.decodeIfPresent(String.self, forKey: .omlxModel) ?? d.omlxModel
+        customLLMBaseURL = try container.decodeIfPresent(String.self, forKey: .customLLMBaseURL) ?? d.customLLMBaseURL
+        customLLMModel = try container.decodeIfPresent(String.self, forKey: .customLLMModel) ?? d.customLLMModel
+        customLLMGeneration = try container.decodeIfPresent(LLMGenerationOptions.self, forKey: .customLLMGeneration) ?? d.customLLMGeneration
+        customLLMParallelRequests = try container.decodeIfPresent(Int.self, forKey: .customLLMParallelRequests) ?? d.customLLMParallelRequests
+        llmPerModelGeneration = try container.decodeIfPresent([String: LLMGenerationOptions].self, forKey: .llmPerModelGeneration) ?? d.llmPerModelGeneration
+        llmModelProfiles = try container.decodeIfPresent([LLMModelProfile].self, forKey: .llmModelProfiles) ?? d.llmModelProfiles
+        llmSchemaOptOutModels = try container.decodeIfPresent([String].self, forKey: .llmSchemaOptOutModels) ?? d.llmSchemaOptOutModels
         omlxGeneration = try container.decodeIfPresent(LLMGenerationOptions.self, forKey: .omlxGeneration) ?? d.omlxGeneration
         lmStudioGeneration = try container.decodeIfPresent(LLMGenerationOptions.self, forKey: .lmStudioGeneration) ?? d.lmStudioGeneration
         omlxParallelRequests = try container.decodeIfPresent(Int.self, forKey: .omlxParallelRequests) ?? d.omlxParallelRequests

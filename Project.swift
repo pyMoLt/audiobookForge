@@ -8,7 +8,9 @@ let project = Project(
     // Phonon on the Neural Engine (Swift package with Gradium's
     // compiled core, pinned to the release the Core ML exporter matches).
     packages: [
-        .remote(url: "https://github.com/gradium-ai/xn-ptts", requirement: .exact("0.4.2")),
+        .remote(url: "https://github.com/gradium-ai/xn-ptts", requirement: .exact("0.9.0")),
+        // Supertonic 3 on CoreML / Neural Engine.
+        .remote(url: "https://github.com/FluidInference/FluidAudio", requirement: .exact("0.18.7")),
     ],
     settings: .settings(
         base: [
@@ -32,8 +34,8 @@ let project = Project(
             deploymentTargets: .macOS("26.0"),
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "AudiobookForge",
-                "CFBundleShortVersionString": "4.4.0",
-                "CFBundleVersion": "4",
+                "CFBundleShortVersionString": "5.0.0",
+                "CFBundleVersion": "5",
                 "CFBundleIconFile": "AppIcon",
                 "CFBundleIconName": "AppIcon",
                 "LSMinimumSystemVersion": "26.0",
@@ -50,7 +52,7 @@ let project = Project(
                 .executables(name: "Helpers", files: [.glob(pattern: "Helpers/phonon-coreml-export", codeSignOnCopy: true)]),
             ],
             entitlements: nil,
-            dependencies: [.package(product: "ptts")],
+            dependencies: [.package(product: "ptts"), .package(product: "FluidAudio")],
             settings: .settings(
                 base: [
                     "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",

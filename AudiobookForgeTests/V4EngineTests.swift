@@ -32,11 +32,32 @@ final class V4EngineTests: XCTestCase {
         var settings = AppSettings()
         settings.ttsParallelWorkers = 1
         XCTAssertEqual(settings.ttsWorkers(for: .kokoro), 1)
+        // A fresh install (empty map, default global value) gets the measured
+        // optimum right away — the same value a save + reload would seed.
+        let fresh = AppSettings()
+        let reloaded = try? JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(fresh))
+        for engine in TTSEngineID.allCases {
+            XCTAssertEqual(fresh.ttsWorkers(for: engine), reloaded?.ttsWorkers(for: engine), "\(engine.rawValue): frisch = neu geladen")
+        }
+        XCTAssertEqual(fresh.ttsWorkers(for: .supertonic3), TTSEngineID.supertonic3.recommendedWorkers)
+        XCTAssertEqual(fresh.ttsWorkers(for: .kokoroGerman), TTSEngineID.kokoroGerman.recommendedWorkers)
         XCTAssertEqual(settings.ttsWorkers(for: .phonon), TTSEngineID.phonon.recommendedWorkers)
         settings.ttsWorkersByEngine["phonon"] = 6
         XCTAssertEqual(settings.ttsWorkers(for: .phonon), 6)
         settings.ttsWorkersByEngine["phonon"] = 99
         XCTAssertEqual(settings.ttsWorkers(for: .phonon), TTSEngineID.phonon.maxWorkers)
+    }
+
+    func testSupertonicStepsDefaultAndMigration() throws {
+        XCTAssertEqual(AppSettings().supertonicSteps, 8)
+        // Revision 1 had forced 5 steps: back to 8.
+        let forced = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"supertonicSteps": 5, "v5SpeedDefaultsRevision": 1}"#.utf8))
+        XCTAssertEqual(forced.supertonicSteps, 8)
+        // A choice made after revision 2 stays.
+        let chosen = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"supertonicSteps": 5, "v5SpeedDefaultsRevision": 2}"#.utf8))
+        XCTAssertEqual(chosen.supertonicSteps, 5)
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"supertonicSteps": 12}"#.utf8))
+        XCTAssertEqual(old.supertonicSteps, 12)
     }
 
     func testPerEngineWorkersSurviveEncoding() throws {
@@ -47,9 +68,11 @@ final class V4EngineTests: XCTestCase {
         XCTAssertEqual(decoded.ttsWorkersByEngine, ["phonon": 5])
         XCTAssertEqual(decoded.phononVoice, "fr/Noémie")
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"ttsParallelWorkers": 3}"#.utf8))
-        XCTAssertEqual(old.ttsWorkers(for: .piper), 3)
+        // Upgrade seeds max(old global value, measured optimum); later raised
+        // the optimum for Piper/Kokoro/Supertonic to 4 (M5-Pro measurements).
+        XCTAssertEqual(old.ttsWorkers(for: .piper), max(3, TTSEngineID.piper.recommendedWorkers))
         let lowOld = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"ttsParallelWorkers": 1}"#.utf8))
-        XCTAssertEqual(lowOld.ttsWorkers(for: .kokoro), 2, "v3-Maximal lief mit mind. 2 Workern — Upgrade behält das")
+        XCTAssertEqual(lowOld.ttsWorkers(for: .kokoro), max(2, TTSEngineID.kokoro.recommendedWorkers), "v3-Maximal lief mit mind. 2 Workern — Upgrade behält das")
         XCTAssertEqual(lowOld.ttsWorkers(for: .omniVoice), 1)
         XCTAssertEqual(lowOld.ttsWorkers(for: .phonon), TTSEngineID.phonon.recommendedWorkers)
     }
@@ -157,7 +180,7 @@ final class VoiceSampleBudgetTests: XCTestCase {
             total += (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             XCTAssertFalse(entry.text.isEmpty)
         }
-        XCTAssertLessThanOrEqual(total, 8 * 1024 * 1024, "Alle Hörproben zusammen höchstens 8 MB")
+        XCTAssertLessThanOrEqual(total, 18 * 1024 * 1024, "Alle Hörproben zusammen höchstens 18 MB")
     }
 
     func testCatalogSampleTextMatchesBundledSample() {

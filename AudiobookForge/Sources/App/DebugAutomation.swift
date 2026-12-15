@@ -23,11 +23,6 @@ enum DebugAutomation {
     static func install() {
         // Never inside the unit-test host (no prompts, no observers there).
         guard observer == nil, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        // Registers the debug build in System Settings → Screen Recording
-        // and shows the system prompt once.
-        if !CGPreflightScreenCaptureAccess() {
-            _ = CGRequestScreenCaptureAccess()
-        }
         observer = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("ABFDebugCommand"), object: nil, queue: .main
         ) { note in
@@ -44,6 +39,16 @@ enum DebugAutomation {
             }
         }
         NotificationCenter.default.post(name: navigate, object: nil, userInfo: info)
+        let hasChildAction = info["gallery"] != nil || info["galleryTab"] != nil || info["voiceEditor"] != nil || info["galleryDescribe"] != nil || info["galleryRecord"] != nil
+        if info["nav"] != nil && hasChildAction {
+            var childInfo = info
+            childInfo.removeValue(forKey: "nav")
+            childInfo.removeValue(forKey: "snapshot")
+            Task {
+                try? await Task.sleep(for: .milliseconds(250))
+                NotificationCenter.default.post(name: navigate, object: nil, userInfo: childInfo)
+            }
+        }
         if let path = info["snapshot"] {
             Task {
                 try? await Task.sleep(for: .milliseconds(Int(info["delay"] ?? "900") ?? 900))
@@ -53,26 +58,50 @@ enum DebugAutomation {
     }
 
     static func snapshot(to path: String) async {
-        do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            let pid = ProcessInfo.processInfo.processIdentifier
-            guard let window = content.windows.first(where: { $0.owningApplication?.processID == pid && $0.frame.width > 300 }) else {
-                try? "no window".write(toFile: path + ".err", atomically: true, encoding: .utf8)
-                return
+        // Prefer ScreenCaptureKit when permission is already granted; otherwise
+        // fall back to in-process AppKit rendering of our own frontmost window/sheet.
+        if CGPreflightScreenCaptureAccess() {
+            do {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                let pid = ProcessInfo.processInfo.processIdentifier
+                if let window = content.windows.first(where: { $0.owningApplication?.processID == pid && $0.frame.width > 300 }) {
+                    let filter = SCContentFilter(desktopIndependentWindow: window)
+                    let config = SCStreamConfiguration()
+                    config.width = Int(window.frame.width * 2)
+                    config.height = Int(window.frame.height * 2)
+                    config.showsCursor = false
+                    config.ignoreShadowsSingleWindow = true
+                    let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+                    let rep = NSBitmapImageRep(cgImage: image)
+                    if let data = rep.representation(using: .png, properties: [:]) {
+                        try data.write(to: URL(fileURLWithPath: path))
+                        return
+                    }
+                }
+            } catch {
+                // Fall through to in-process view capture.
             }
-            let filter = SCContentFilter(desktopIndependentWindow: window)
-            let config = SCStreamConfiguration()
-            config.width = Int(window.frame.width * 2)
-            config.height = Int(window.frame.height * 2)
-            config.showsCursor = false
-            config.ignoreShadowsSingleWindow = true
-            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-            let rep = NSBitmapImageRep(cgImage: image)
-            if let data = rep.representation(using: .png, properties: [:]) {
-                try data.write(to: URL(fileURLWithPath: path))
-            }
-        } catch {
-            try? "\(error)".write(toFile: path + ".err", atomically: true, encoding: .utf8)
+        }
+        snapshotInProcess(to: path)
+    }
+
+    private static func snapshotInProcess(to path: String) {
+        let targetWindow = NSApp.windows.flatMap(\.sheets).last(where: { $0.isVisible && $0.frame.width > 200 })
+            ?? NSApp.windows.first(where: { $0.isVisible && $0.isSheet && $0.frame.width > 200 })
+            ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.frame.width > 300 })
+        guard let window = targetWindow,
+              let view = window.contentView?.superview ?? window.contentView else {
+            try? "no window".write(toFile: path + ".err", atomically: true, encoding: .utf8)
+            return
+        }
+        view.layoutSubtreeIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            try? "no bitmap rep".write(toFile: path + ".err", atomically: true, encoding: .utf8)
+            return
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        if let data = rep.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: path))
         }
     }
 }

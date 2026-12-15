@@ -53,7 +53,7 @@ echo "STEP Aktualisiere pip ..."
 "$VENV_DIR/bin/pip" install --upgrade pip -q
 
 echo "STEP Installiere die Phonon-Laufzeit (ptts) ..."
-"$VENV_DIR/bin/pip" install -q "ptts==0.4.2" numpy huggingface_hub
+"$VENV_DIR/bin/pip" install -q -U "ptts==0.9.0" numpy huggingface_hub
 
 "$VENV_DIR/bin/python" -I -c "import ptts; print('STEP ptts', ptts.__version__)"
 echo "DONE Phonon-Laufzeit ist einsatzbereit. Sprachmodelle können jetzt geladen werden."

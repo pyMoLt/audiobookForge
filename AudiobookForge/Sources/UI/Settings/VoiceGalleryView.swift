@@ -31,6 +31,41 @@ struct VoiceGalleryView: View {
         case female = "Weiblich"
         case male = "Männlich"
         var id: String { rawValue }
+        var menuLabel: String {
+            switch self {
+            case .all: return L("Alle Geschlechter")
+            case .female: return L("Weiblich")
+            case .male: return L("Männlich")
+            }
+        }
+    }
+
+    private enum LicenseFilter: String, CaseIterable, Identifiable {
+        case all
+        case commercial
+        case nonCommercial
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .all: return L("Alle Lizenzen")
+            case .commercial: return L("Kommerziell")
+            case .nonCommercial: return L("Nicht kommerziell")
+            }
+        }
+    }
+
+    private enum AvailabilityFilter: String, CaseIterable, Identifiable {
+        case all
+        case installed
+        case cloning
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .all: return L("Alle Status")
+            case .installed: return L("Eingerichtet")
+            case .cloning: return L("Mit Klonen")
+            }
+        }
     }
 
     private enum Tab: String, CaseIterable, Identifiable {
@@ -42,8 +77,10 @@ struct VoiceGalleryView: View {
     @State private var language = "de"
     @State private var tab: Tab = .recommended
     @State private var engineFilter: TTSEngineID?
+    @State private var licenseFilter: LicenseFilter = .all
     @State private var genderFilter: GenderFilter = .all
-    @State private var onlyAvailable = false
+    @State private var availabilityFilter: AvailabilityFilter = .all
+    @State private var searchQuery = ""
     /// Voice whose missing pieces the install sheet offers.
     @State private var installingProfile: VoiceProfile?
     /// Set when the card itself was tapped: choose the voice once installed.
@@ -51,9 +88,7 @@ struct VoiceGalleryView: View {
     @State private var voicePendingRemoval: (profile: VoiceProfile, component: EngineComponent)?
     @State private var downloadError: String?
     @State private var clones: [VoiceClone] = []
-    @State private var showingCloneRecorder = false
-    @State private var pendingImportURL: URL?
-    @State private var showingCloneImporter = false
+    @State private var addCloneMode: VoiceCloneEditorView.Mode?
     @State private var clonePendingDeletion: VoiceClone?
     /// Verfügbarkeits-Cache: Modell-/Umgebungsprüfungen sind Festplatten-
     /// zugriffe und laufen deshalb NICHT im View-Body, sondern einmalig im
@@ -66,7 +101,7 @@ struct VoiceGalleryView: View {
 
     private var isBookMode: Bool { onSelect != nil }
 
-    private static let columns = [GridItem(.adaptive(minimum: 280), spacing: 12, alignment: .top)]
+    private static let columns = [GridItem(.adaptive(minimum: 220), spacing: 10, alignment: .top)]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,7 +122,7 @@ struct VoiceGalleryView: View {
                             let voices = VoiceCatalog.curated(curation, language: language)
                             if !voices.isEmpty {
                                 sectionTitle(curation.title)
-                                LazyVGrid(columns: Self.columns, spacing: 12) {
+                                LazyVGrid(columns: Self.columns, spacing: 10) {
                                     ForEach(voices) { profile in voiceRow(profile) }
                                 }
                             }
@@ -106,7 +141,7 @@ struct VoiceGalleryView: View {
                                 .flowFont(.callout).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        LazyVGrid(columns: Self.columns, spacing: 12) {
+                        LazyVGrid(columns: Self.columns, spacing: 10) {
                             ForEach(voices) { profile in voiceRow(profile) }
                         }
                     }
@@ -133,17 +168,9 @@ struct VoiceGalleryView: View {
         .onDisappear {
             preview.stop()
         }
-        .sheet(isPresented: $showingCloneRecorder) {
-            VoiceCloneEditorView(mode: .record) { _ in clones = VoiceCloneStore.shared.clones() }
-        }
-        .sheet(isPresented: Binding(get: { pendingImportURL != nil }, set: { if !$0 { pendingImportURL = nil } })) {
-            if let url = pendingImportURL {
-                VoiceCloneEditorView(mode: .importedFile(url)) { _ in clones = VoiceCloneStore.shared.clones() }
-            }
-        }
-        .fileImporter(isPresented: $showingCloneImporter, allowedContentTypes: [.audio]) { result in
-            if case .success(let url) = result {
-                pendingImportURL = url
+        .sheet(isPresented: Binding(get: { addCloneMode != nil }, set: { if !$0 { addCloneMode = nil } })) {
+            if let mode = addCloneMode {
+                VoiceCloneEditorView(mode: mode) { _ in clones = VoiceCloneStore.shared.clones() }
             }
         }
         .confirmationDialog("Eigene Stimme löschen?", isPresented: Binding(get: { clonePendingDeletion != nil }, set: { if !$0 { clonePendingDeletion = nil } })) {
@@ -176,7 +203,8 @@ struct VoiceGalleryView: View {
         .onReceive(NotificationCenter.default.publisher(for: DebugAutomation.navigate)) { note in
             let info = note.userInfo as? [String: String] ?? [:]
             if let value = info["galleryTab"] { tab = value == "all" ? .all : .recommended }
-            if info["galleryRecord"] == "open" { showingCloneRecorder = true }
+            if info["galleryRecord"] == "open" { addCloneMode = .record }
+            if info["galleryDescribe"] == "open" { addCloneMode = .describe }
             if let value = info["galleryLanguage"] { language = value }
             if let value = info["galleryEngine"] { engineFilter = TTSEngineID(rawValue: value) }
             if let spec = info["galleryInstall"], let colon = spec.firstIndex(of: ":"),
@@ -224,9 +252,20 @@ struct VoiceGalleryView: View {
                 VStack(alignment: .leading, spacing: 8) { languagePills; tabPills }
             }
             if tab == .all {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { enginePicker; genderPills; availabilityPills; Spacer(minLength: 0) }
-                    VStack(alignment: .leading, spacing: 8) { enginePicker; HStack(spacing: 10) { genderPills; availabilityPills } }
+                HStack(spacing: 10) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            engineDropdown
+                            licensePicker
+                            genderPicker
+                            availabilityPicker
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    searchField
+                }
+                if hasActiveFilters {
+                    activeFilterChips
                 }
             }
         }
@@ -244,21 +283,221 @@ struct VoiceGalleryView: View {
         SegmentedPills(selection: $tab, options: Tab.allCases.map { PillOption(value: $0, label: $0.label, verbatim: true) }, size: .small)
     }
 
-    private var enginePicker: some View {
-        PillPicker(selection: $engineFilter, options:
-            [PillOption(value: TTSEngineID?.none, label: L("Alle Engines"), verbatim: true)]
-            + VoiceCatalog.engines(language: language).map { PillOption(value: TTSEngineID?.some($0), label: $0.shortName, verbatim: true) })
+    /// Grouped engine dropdown in the app's pill style, with a subtle license dot per engine.
+    private var engineDropdown: some View {
+        let engines = VoiceCatalog.engines(language: language)
+        return Menu {
+            Button {
+                engineFilter = nil
+            } label: {
+                if engineFilter == nil {
+                    Label("Alle Engines", systemImage: "checkmark")
+                } else {
+                    Text("Alle Engines")
+                }
+            }
+            ForEach(TTSEngineID.GalleryCategory.allCases) { category in
+                let inCategory = engines.filter { $0.galleryCategory == category }
+                if !inCategory.isEmpty {
+                    Section(category.displayName) {
+                        ForEach(inCategory) { engine in
+                            Button {
+                                engineFilter = engine
+                            } label: {
+                                let icon = engineFilter == engine
+                                    ? "checkmark"
+                                    : (engine.licenseUse == .nonCommercial ? "exclamationmark.triangle" : "checkmark.seal")
+                                Label("\(engine.shortName) · \(engine.shortLicense)", systemImage: icon)
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            filterPillLabel(
+                title: engineFilter?.shortName ?? L("Alle Engines"),
+                systemImage: "cpu",
+                active: engineFilter != nil
+            )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 
-    private var genderPills: some View {
-        SegmentedPills(selection: $genderFilter, options: GenderFilter.allCases.map { PillOption(value: $0, label: $0.rawValue) }, size: .small)
+    private var licensePicker: some View {
+        Menu {
+            ForEach(LicenseFilter.allCases) { option in
+                Button {
+                    licenseFilter = option
+                } label: {
+                    if licenseFilter == option {
+                        Label(option.label, systemImage: "checkmark")
+                    } else {
+                        Text(option.label)
+                    }
+                }
+            }
+        } label: {
+            filterPillLabel(
+                title: licenseFilter.label,
+                systemImage: licenseFilter == .nonCommercial ? "exclamationmark.triangle" : "checkmark.seal",
+                active: licenseFilter != .all
+            )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 
-    private var availabilityPills: some View {
-        SegmentedPills(selection: $onlyAvailable, options: [
-            PillOption(value: false, label: "Alle"),
-            PillOption(value: true, label: "Eingerichtet"),
-        ], size: .small)
+    private var genderPicker: some View {
+        Menu {
+            ForEach(GenderFilter.allCases) { option in
+                Button {
+                    genderFilter = option
+                } label: {
+                    if genderFilter == option {
+                        Label(option.menuLabel, systemImage: "checkmark")
+                    } else {
+                        Text(option.menuLabel)
+                    }
+                }
+            }
+        } label: {
+            filterPillLabel(
+                title: genderFilter == .all ? L("Geschlecht") : L(genderFilter.rawValue),
+                systemImage: "person.2",
+                active: genderFilter != .all
+            )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+
+    private var availabilityPicker: some View {
+        Menu {
+            ForEach(AvailabilityFilter.allCases) { option in
+                Button {
+                    availabilityFilter = option
+                } label: {
+                    if availabilityFilter == option {
+                        Label(option.label, systemImage: "checkmark")
+                    } else {
+                        Text(option.label)
+                    }
+                }
+            }
+        } label: {
+            filterPillLabel(
+                title: availabilityFilter == .all ? L("Status") : availabilityFilter.label,
+                systemImage: "line.3.horizontal.decrease",
+                active: availabilityFilter != .all
+            )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+
+    private func filterPillLabel(title: String, systemImage: String, active: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .appFont(size: 11, weight: .medium)
+                .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            Text(verbatim: title)
+                .flowFont(.caption, weight: active ? .semibold : .medium)
+                .lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down")
+                .appFont(size: 8, weight: .bold)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 6)
+        .background(Capsule().fill(active ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.055)))
+        .overlay(Capsule().stroke(active ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.08), lineWidth: 0.7))
+        .contentShape(Capsule())
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .appFont(size: 11)
+                .foregroundStyle(.secondary)
+            TextField(L("Suchen …"), text: $searchQuery)
+                .textFieldStyle(.plain)
+                .flowFont(.caption)
+            if !searchQuery.isEmpty {
+                Button { searchQuery = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .appFont(size: 11)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(width: 160)
+        .background(Capsule().fill(Color.primary.opacity(0.055)))
+        .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.7))
+    }
+
+    private var hasActiveFilters: Bool {
+        engineFilter != nil || licenseFilter != .all || genderFilter != .all || availabilityFilter != .all || !searchQuery.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var activeFilterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                if let engine = engineFilter {
+                    filterChip(engine.shortName) { engineFilter = nil }
+                }
+                if licenseFilter != .all {
+                    filterChip(licenseFilter.label) { licenseFilter = .all }
+                }
+                if genderFilter != .all {
+                    filterChip(L(genderFilter.rawValue)) { genderFilter = .all }
+                }
+                if availabilityFilter != .all {
+                    filterChip(availabilityFilter.label) { availabilityFilter = .all }
+                }
+                if !searchQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+                    filterChip("„\(searchQuery.trimmingCharacters(in: .whitespaces))“") { searchQuery = "" }
+                }
+                Button("Zurücksetzen") {
+                    engineFilter = nil
+                    licenseFilter = .all
+                    genderFilter = .all
+                    availabilityFilter = .all
+                    searchQuery = ""
+                }
+                .buttonStyle(.plain)
+                .flowFont(.caption2, weight: .medium)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+            }
+        }
+    }
+
+    private func filterChip(_ title: String, onRemove: @escaping () -> Void) -> some View {
+        Button(action: onRemove) {
+            HStack(spacing: 4) {
+                Text(verbatim: title)
+                Image(systemName: "xmark")
+                    .appFont(size: 8, weight: .bold)
+            }
+            .flowFont(.caption2, weight: .medium)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+            .foregroundStyle(.tint)
+        }
+        .buttonStyle(.plain)
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -281,13 +520,18 @@ struct VoiceGalleryView: View {
             }
     }
 
-    /// What one engine can: portrait, languages, speed, cloning, setup.
+    /// What one engine can: portrait, backend & Apple Silicon chips, languages, speed, cloning, license, setup.
     private func engineCard(_ engine: TTSEngineID) -> some View {
         let installed = VoiceCatalog.profiles(language: language).contains { $0.id.engine == engine && isAvailable($0) }
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(verbatim: engine.shortName).flowFont(.headline)
                 Spacer()
+                StatusBadge(
+                    text: engine.licenseUse.label,
+                    systemImage: engine.licenseUse == .nonCommercial ? "exclamationmark.triangle.fill" : "checkmark.seal.fill",
+                    tint: engine.licenseUse == .nonCommercial ? .orange : .secondary
+                )
                 StatusBadge(text: installed ? L("Eingerichtet") : L("Nicht eingerichtet"),
                             systemImage: installed ? "checkmark.circle.fill" : "arrow.down.circle",
                             tint: installed ? .green : .secondary)
@@ -295,12 +539,20 @@ struct VoiceGalleryView: View {
             Text(verbatim: engine.portrait).flowFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 StatusBadge(text: engine.languageCodes.map { $0.uppercased() }.joined(separator: " · "), systemImage: "globe")
-                StatusBadge(text: [L("Sehr schnell"), L("Sehr schnell"), L("Schnell"), L("Schnell"), L("Echtzeit"), L("Langsam")][min(engine.speedRank, 5)], systemImage: "hare")
+                let engineSpeed = VoiceSpeed.forEngine(engine)
+                StatusBadge(text: engineSpeed.label, systemImage: engineSpeed.systemImage)
+                    .help(engineSpeed.detail)
                 if engine.supportsCloning { StatusBadge(text: L("Klonen"), systemImage: "person.2.wave.2") }
+                if engine.supportsVoiceDesign { StatusBadge(text: L("Beschreiben"), systemImage: "wand.and.stars") }
             }
-            Label(engine.license, systemImage: "doc.text")
-                .flowFont(.caption)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Label(engine.backendSummary, systemImage: "cpu")
+                    .flowFont(.caption)
+                    .foregroundStyle(.secondary)
+                Label(engine.license, systemImage: "doc.text")
+                    .flowFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if !installed {
                 if let first = VoiceCatalog.profiles(language: language).first(where: { $0.id.engine == engine }) {
                     Button { installingProfile = first } label: {
@@ -332,60 +584,65 @@ struct VoiceGalleryView: View {
             .fixedSize()
     }
 
-    private var cloneEnginePills: some View {
-        SegmentedPills(selection: Binding(get: { settingsStore.settings.preferredCloneEngine },
-                                          set: { settingsStore.settings.preferredCloneEngine = $0 }),
-                       options: [PillOption(value: TTSEngineID.pocketTTS, label: L("Pocket TTS (schnell)"), verbatim: true),
-                                 PillOption(value: TTSEngineID.omniVoice, label: L("OmniVoice (600+ Sprachen)"), verbatim: true)],
-                       size: .small)
-            .fixedSize()
+    private var globalCloneEngineDropdown: some View {
+        CloneEnginePillPicker(
+            selection: Binding(get: { settingsStore.settings.preferredCloneEngine },
+                               set: { settingsStore.settings.preferredCloneEngine = $0 }),
+            height: 30
+        )
     }
 
     @ViewBuilder private var cloneButtons: some View {
-        Button { showingCloneRecorder = true } label: { Label("Aufnehmen", systemImage: "mic.fill") }
-            .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
-            .fixedSize()
-        Button { showingCloneImporter = true } label: { Label("Datei", systemImage: "waveform.badge.plus") }
-            .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
-            .fixedSize()
+        Button { addCloneMode = .record } label: {
+            Label("Eigene Stimme …", systemImage: "plus.circle.fill")
+                .flowFont(.callout, weight: .medium)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Capsule().fill(.tint.opacity(0.14)))
+                .foregroundStyle(.tint)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        Button { addCloneMode = .describe } label: {
+            Label("Beschreiben", systemImage: "wand.and.stars")
+                .flowFont(.callout, weight: .medium)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                .foregroundStyle(.primary)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 
     private var cloneSection: some View {
-        let cloneEngine = settings.preferredCloneEngine
-        let engineAvailable = cloneEngineAvailability[cloneEngine] ?? false
+        let globalEngine = settings.preferredCloneEngine
         return Group {
-            // Narrow sheets: the controls move below the title
-            // instead of squeezing it letter by letter.
             ViewThatFits(in: .horizontal) {
-                HStack {
+                HStack(spacing: 10) {
                     cloneTitle
                     Spacer()
-                    cloneEnginePills
+                    globalCloneEngineDropdown
                     cloneButtons
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    cloneTitle
-                    HStack { cloneEnginePills; cloneButtons }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    cloneTitle
-                    cloneEnginePills
-                    HStack { cloneButtons }
+                    HStack { cloneTitle; Spacer(); cloneButtons }
+                    globalCloneEngineDropdown
                 }
             }
             .padding(.top, 4)
 
-            Text(String(format: L("Aufnahme oder Audiodatei wird als eigene Stimme angelegt und von %@ nachgeahmt."), cloneEngine.shortName)
-                 + (engineAvailable ? "" : " " + L("Engine noch nicht eingerichtet (Einstellungen → Engines & Downloads).")))
+            Text(String(format: L("Aufnehmen, importieren oder per Text beschreiben. Standard-Engine: %@ (pro Stimme überschreibbar)."), globalEngine.cloneLabel))
                 .flowFont(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             ForEach(clones) { clone in
-                cloneRow(clone, engine: cloneEngine, engineAvailable: engineAvailable)
+                let effective = clone.effectiveEngine(fallback: globalEngine)
+                cloneRow(clone, engine: effective, engineAvailable: cloneEngineAvailability[effective] ?? false)
             }
             if clones.isEmpty {
-                Text("Noch keine eigene Stimme angelegt — „Aufnehmen“ spricht 10–20 s, oder eine Audiodatei importieren.")
+                Text("Noch keine eigene Stimme angelegt — über „Eigene Stimme …“ aufnehmen, importieren oder per Text beschreiben.")
                     .flowFont(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -399,50 +656,96 @@ struct VoiceGalleryView: View {
     private func cloneRow(_ clone: VoiceClone, engine: TTSEngineID, engineAvailable: Bool) -> some View {
         let voiceID = VoiceCloneStore.voiceID(for: clone, engine: engine)
         let selected = isSelected(voiceID: voiceID, languageCode: clone.languageCode)
-        HStack(spacing: 12) {
-            Button {
-                preview.toggle(text: clone.refText.isEmpty ? VoiceCatalog.germanSampleText : clone.refText, engineID: engine, voice: voiceID.voice, speed: 1.0, settings: settings)
-            } label: {
-                Image(systemName: preview.currentVoiceID == voiceID && (preview.isPlaying || preview.isGenerating) ? "stop.circle.fill" : "play.circle")
-                    .font(.title2)
-            }
-            .buttonStyle(.plain)
-            .disabled(!engineAvailable)
+        let globalFallback = settings.preferredCloneEngine
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button {
+                    preview.toggle(text: VoiceCatalog.sample(for: clone.languageCode), engineID: engine, voice: voiceID.voice, speed: 1.0, settings: settings)
+                } label: {
+                    Image(systemName: preview.currentVoiceID == voiceID && (preview.isPlaying || preview.isGenerating) ? "stop.circle.fill" : "play.circle")
+                        .font(.title2)
+                }
+                .buttonStyle(.plain)
+                .disabled(!engineAvailable)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(clone.name)
-                    .font(.body.weight(.medium))
-                Text(L("Eigene Stimme") + " · " + languageDisplayName(String(clone.languageCode.prefix(2))))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if selected {
-                HStack(spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.tint)
-                    if !isBookMode {
-                        Text(verbatim: "Standard (\(clone.languageCode.prefix(2).uppercased()))")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(clone.name)
+                            .font(.body.weight(.medium))
+                        StatusBadge(text: clone.resolvedOrigin.label, tint: .secondary)
+                    }
+                    if let description = clone.voiceDescription, !description.isEmpty {
+                        Text(description)
+                            .flowFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    } else {
+                        Text(languageDisplayName(String(clone.languageCode.prefix(2))) + (engineAvailable ? "" : " · " + L("Engine nicht installiert")))
+                            .flowFont(.caption)
+                            .foregroundStyle(engineAvailable ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
                     }
                 }
-            } else if isBookMode {
-                Button("Verwenden") {
-                    choose(voiceID)
+                Spacer(minLength: 6)
+                if selected {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.tint)
+                        if !isBookMode {
+                            Text(verbatim: "Standard (\(clone.languageCode.prefix(2).uppercased()))")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                } else if isBookMode {
+                    Button("Verwenden") {
+                        choose(voiceID)
+                    }
+                    .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
                 }
-                .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
+                Menu {
+                    Button("Löschen …", role: .destructive) { clonePendingDeletion = clone }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
             }
-            Menu {
-                Button("Löschen …", role: .destructive) { clonePendingDeletion = clone }
-            } label: {
-                Image(systemName: "ellipsis")
+
+            // Discreet bottom bar: pill-shaped per-voice engine popover + stacked signature.
+            HStack(spacing: 8) {
+                CloneEnginePillPicker(
+                    selection: Binding(
+                        get: { clone.preferredEngine },
+                        set: { updateCloneEngine(clone, to: $0) }
+                    ),
+                    fallback: globalFallback,
+                    compact: true,
+                    height: 24
+                )
+
+                Spacer(minLength: 8)
+
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(verbatim: "\(engine.shortName) · \(languageDisplayName(String(clone.languageCode.prefix(2))))")
+                        .appFont(size: 10, weight: .medium)
+                        .foregroundStyle(.secondary.opacity(0.9))
+                        .lineLimit(1)
+                    Text(verbatim: engine.shortLicense)
+                        .appFont(size: 9.5, weight: .regular)
+                        .foregroundStyle(.secondary.opacity(0.7))
+                        .lineLimit(1)
+                }
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
         }
         .padding(14)
         .flowSurface(cornerRadius: Theme.Radius.row)
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+                    .strokeBorder(.tint, lineWidth: 1.8)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             if isBookMode {
@@ -451,7 +754,18 @@ struct VoiceGalleryView: View {
                 applyCloneDefault(clone, engine: engine)
             }
         }
-        .help(L("Eigene Stimme — gerendert mit") + " " + engine.shortName)
+        .help("\(engine.license)\n\(engine.backendSummary)")
+    }
+
+    private func updateCloneEngine(_ clone: VoiceClone, to newEngine: TTSEngineID?) {
+        let oldEffective = clone.effectiveEngine(fallback: settings.preferredCloneEngine)
+        let wasSelected = isSelected(voiceID: VoiceCloneStore.voiceID(for: clone, engine: oldEffective), languageCode: clone.languageCode)
+        VoiceCloneStore.shared.setPreferredEngine(id: clone.id, engine: newEngine)
+        clones = VoiceCloneStore.shared.clones()
+        if wasSelected && !isBookMode {
+            let resolved = newEngine ?? settings.preferredCloneEngine
+            setDefault(VoiceCloneStore.voiceID(for: clone, engine: resolved), language: String(clone.languageCode.prefix(2)))
+        }
     }
 
     /// Background probe of a clone engine's readiness (file checks only).
@@ -459,6 +773,8 @@ struct VoiceGalleryView: View {
         switch engine {
         case .omniVoice: return OmniVoiceEnvironmentManager.shared.isReady()
         case .pocketTTS: return PocketEnvironmentManager.shared.isEnvironmentReady() && !PocketEnvironmentManager.shared.installedLanguages.isEmpty
+        case .zonos3, .ming3, .voxCPM2, .reverb:
+            return MLXAudioModels.spec(for: engine).map { MLXModelStore.shared.isReady($0) } ?? false
         default: return false
         }
     }
@@ -490,9 +806,29 @@ struct VoiceGalleryView: View {
     }
 
     private func filtered(_ profiles: [VoiceProfile]) -> [VoiceProfile] {
-        profiles.filter { profile in
-            (genderFilter == .all || profile.gender.rawValue == genderFilter.rawValue.lowercased())
-            && (!onlyAvailable || isAvailable(profile))
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return profiles.filter { profile in
+            let genderOK = genderFilter == .all || profile.gender.rawValue == genderFilter.rawValue.lowercased()
+            let licenseOK: Bool = {
+                switch licenseFilter {
+                case .all: return true
+                case .commercial: return profile.id.engine.licenseUse.allowsCommercialUse
+                case .nonCommercial: return profile.id.engine.licenseUse == .nonCommercial
+                }
+            }()
+            let statusOK: Bool = {
+                switch availabilityFilter {
+                case .all: return true
+                case .installed: return isAvailable(profile)
+                case .cloning: return profile.id.engine.supportsCloning
+                }
+            }()
+            let queryOK = query.isEmpty
+                || profile.displayName.lowercased().contains(query)
+                || profile.id.engine.shortName.lowercased().contains(query)
+                || profile.id.engine.shortLicense.lowercased().contains(query)
+                || profile.tags.contains { $0.lowercased().contains(query) }
+            return genderOK && licenseOK && statusOK && queryOK
         }
     }
 
@@ -507,99 +843,114 @@ struct VoiceGalleryView: View {
                 availability[profile.id] = Self.probeAvailability(profile, settings: settings)
             }
             var cloneEngines: [TTSEngineID: Bool] = [:]
-            cloneEngines[.omniVoice] = Self.isCloneEngineReady(.omniVoice)
-            cloneEngines[.pocketTTS] = Self.isCloneEngineReady(.pocketTTS)
+            for engine in TTSEngineID.cloneEngines { cloneEngines[engine] = Self.isCloneEngineReady(engine) }
             return (availability, cloneEngines)
         }.value
         availability = result.0
         cloneEngineAvailability = result.1
     }
 
-    /// A voice as a card in the speaker catalogue.
+    /// A voice as a card in the speaker catalogue (discreet modelcard signature bottom-right).
     @ViewBuilder
     private func voiceRow(_ profile: VoiceProfile) -> some View {
         let selected = isSelected(profile)
         let available = isAvailable(profile)
         let busyWithThisVoice = preview.currentVoiceID == profile.id
         let needsDownload = !available && profile.id.engine != .appleSystem
-        HStack(alignment: .top, spacing: 14) {
-            ZStack {
-                if needsDownload && !VoiceSampleLibrary.has(profile.id) {
-                    Button { installingProfile = profile } label: {
-                        Image(systemName: "arrow.down")
-                            .appFont(size: 14, weight: .bold)
-                            .frame(width: 40, height: 40)
-                            .contentShape(Circle())
+        let engine = profile.id.engine
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
+                ZStack {
+                    if needsDownload && !VoiceSampleLibrary.has(profile.id) {
+                        Button { installingProfile = profile } label: {
+                            Image(systemName: "arrow.down")
+                                .appFont(size: 12, weight: .bold)
+                                .frame(width: 34, height: 34)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Stimme installieren — zeigt vorher, was geladen wird")
+                    } else {
+                        Button {
+                            preview.toggle(text: sample(for: profile), engineID: engine, voice: profile.id.voice, speed: settings.defaultSpeed(for: engine), settings: settings)
+                        } label: {
+                            Image(systemName: busyWithThisVoice && preview.isPlaying ? "stop.fill" : (busyWithThisVoice && preview.isGenerating ? "waveform" : "play.fill"))
+                                .appFont(size: 12, weight: .bold)
+                                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: busyWithThisVoice && preview.isGenerating)
+                                .frame(width: 34, height: 34)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!available && !(VoiceSampleLibrary.has(profile.id) && sample(for: profile) == profile.sampleText))
+                        .help(available ? L("Hörprobe") : (VoiceSampleLibrary.has(profile.id) ? L("Mitgelieferte Hörprobe") : L("Noch nicht installiert")))
                     }
-                    .buttonStyle(.plain)
-                    .help("Stimme installieren — zeigt vorher, was geladen wird")
-                } else {
-                    Button {
-                        preview.toggle(text: sample(for: profile), engineID: profile.id.engine, voice: profile.id.voice, speed: settings.defaultSpeed(for: profile.id.engine), settings: settings)
-                    } label: {
-                        Image(systemName: busyWithThisVoice && preview.isPlaying ? "stop.fill" : (busyWithThisVoice && preview.isGenerating ? "waveform" : "play.fill"))
-                            .appFont(size: 14, weight: .bold)
-                            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: busyWithThisVoice && preview.isGenerating)
-                            .frame(width: 40, height: 40)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!available && !(VoiceSampleLibrary.has(profile.id) && sample(for: profile) == profile.sampleText))
-                    .help(available ? L("Hörprobe") : (VoiceSampleLibrary.has(profile.id) ? L("Mitgelieferte Hörprobe") : L("Noch nicht installiert")))
                 }
-            }
-            .frame(width: 40, height: 40)
-            .glassEffect(.regular.interactive(), in: Circle())
+                .frame(width: 34, height: 34)
+                .glassEffect(.regular.interactive(), in: Circle())
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(profile.displayName)
-                        .flowFont(.headline)
-                        .lineLimit(1)
-                    Text(String(repeating: "★", count: profile.quality.points) + String(repeating: "☆", count: max(0, 3 - profile.quality.points)))
-                        .flowFont(.caption)
-                        .foregroundStyle(.orange)
-                        .help(profile.quality.label)
-                }
-                Text(verbatim: "\(profile.gender.label) · \(profile.languageCode) · \(profile.id.engine.shortName)")
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .flowFont(.caption)
-                    .foregroundStyle(.secondary)
-                let badges = HStack(spacing: 5) {
-                    StatusBadge(text: profile.speed.label, systemImage: "hare")
-                    ForEach(profile.tags.prefix(1), id: \.self) { tag in
-                        StatusBadge(text: tag, tint: .secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) {
+                        Text(profile.displayName)
+                            .flowFont(.callout, weight: .semibold)
+                            .lineLimit(1)
+                        Text(String(repeating: "★", count: profile.quality.points) + String(repeating: "☆", count: max(0, 3 - profile.quality.points)))
+                            .appFont(size: 10)
+                            .foregroundStyle(.orange)
+                            .help(profile.quality.label)
+                    }
+                    let badges = HStack(spacing: 4) {
+                        StatusBadge(text: profile.speed.label, systemImage: profile.speed.systemImage)
+                            .help(profile.speed.detail)
+                        ForEach(profile.tags.prefix(1), id: \.self) { tag in
+                            StatusBadge(text: tag, tint: .secondary)
+                        }
+                    }
+                    if needsDownload {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 4) { badges; installPill(profile) }
+                            VStack(alignment: .leading, spacing: 4) { badges; installPill(profile) }
+                        }
+                    } else {
+                        badges
                     }
                 }
-                if needsDownload {
-                    // Heard the sample and like it: install right here. A
-                    // fixed-size pill; on narrow cards it moves below the badges.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 5) { badges; installPill(profile) }
-                        VStack(alignment: .leading, spacing: 6) { badges; installPill(profile) }
+                Spacer(minLength: 0)
+                if selected {
+                    VStack(spacing: 1) {
+                        RibbonShape()
+                            .fill(.tint)
+                            .frame(width: 12, height: 24)
+                        if !isBookMode {
+                            Text(verbatim: profile.baseLanguage.uppercased())
+                                .appFont(size: 8.5, weight: .bold)
+                                .foregroundStyle(.tint)
+                        }
                     }
-                } else {
-                    badges
+                    .offset(y: -10)
+                    .help(isBookMode ? L("Aktuelle Stimme dieses Buches") : L("Standardstimme für") + " " + languageDisplayName(profile.baseLanguage))
                 }
             }
+
             Spacer(minLength: 0)
-            if selected {
-                VStack(spacing: 2) {
-                    RibbonShape()
-                        .fill(.tint)
-                        .frame(width: 14, height: 30)
-                    if !isBookMode {
-                        Text(verbatim: profile.baseLanguage.uppercased())
-                            .flowFont(.caption2, weight: .bold)
-                            .foregroundStyle(.tint)
-                    }
+
+            // Compact stacked bottom-right modelcard: Engine (+ gender) over License
+            HStack {
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(verbatim: "\(engine.shortName) · \(profile.gender.label)")
+                        .appFont(size: 10, weight: .medium)
+                        .foregroundStyle(.secondary.opacity(0.9))
+                        .lineLimit(1)
+                    Text(verbatim: engine.shortLicense)
+                        .appFont(size: 9.5, weight: .regular)
+                        .foregroundStyle(.secondary.opacity(0.7))
+                        .lineLimit(1)
                 }
-                .offset(y: -14)
-                .help(isBookMode ? L("Aktuelle Stimme dieses Buches") : L("Standardstimme für") + " " + languageDisplayName(profile.baseLanguage))
             }
         }
-        .padding(14)
+        .padding(.horizontal, 11)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
         // Same height for every card of a row, content at the top.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .flowSurface(cornerRadius: Theme.Radius.row)
@@ -627,8 +978,7 @@ struct VoiceGalleryView: View {
                 Button(role: .destructive) { askRemoval(profile) } label: { Label("Stimme entfernen …", systemImage: "trash") }
             }
         }
-        .help(needsDownload ? L("Karte antippen installiert die Stimme und wählt sie danach")
-              : (isBookMode ? L("Karte antippen verwendet sie für dieses Buch") : L("Karte antippen macht sie zur Standardstimme")))
+        .help("\(engine.license)\n\(engine.backendSummary)")
     }
 
     private func installPill(_ profile: VoiceProfile) -> some View {
@@ -707,7 +1057,7 @@ struct VoiceGalleryView: View {
             return PiperEnvironmentManager.shared.isEnvironmentReady()
                 && PiperEnvironmentManager.shared.isVoiceDownloaded(profile.id.voice)
         case .supertonic3:
-            return SupertonicEnvironmentManager.shared.isReady()
+            return SupertonicCoreMLRuntime.shared.isInstalled || SupertonicEnvironmentManager.shared.isReady()
         case .omniVoice:
             return OmniVoiceEnvironmentManager.shared.isReady()
         case .appleSystem:
@@ -718,6 +1068,13 @@ struct VoiceGalleryView: View {
         case .pocketTTS:
             let (language, _) = PhononEngine.split(profile.id.voice)
             return PocketEnvironmentManager.shared.isModelReady(language) && PocketEnvironmentManager.shared.isEnvironmentReady()
+        case .zonos3, .ming3, .voxCPM2, .reverb:
+            guard let spec = MLXAudioModels.spec(for: profile.id.engine) else { return false }
+            return MLXModelStore.shared.isReady(spec)
+        case .kitten:
+            return SidecarEnvironment.kitten.isReady(language: PhononEngine.split(profile.id.voice).language)
+        case .kikiri:
+            return SidecarEnvironment.kikiri.isReady(language: "de")
         }
     }
 }

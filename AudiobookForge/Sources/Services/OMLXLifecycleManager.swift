@@ -4,7 +4,10 @@ import Foundation
 /// to allow optional auto-starting when needed and auto-unloading to free 20+ GB unified memory before TTS synthesis.
 enum OMLXLifecycleManager {
     static var cliURL: URL? {
+        let homeCLI = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".omlx/bin/omlx").path
         let candidates = [
+            homeCLI,
             "/opt/homebrew/bin/omlx",
             "/usr/local/bin/omlx",
             "/Applications/oMLX.app/Contents/MacOS/omlx-cli"

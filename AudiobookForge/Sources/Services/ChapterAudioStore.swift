@@ -95,6 +95,7 @@ enum ChapterAudioStore {
                 "-i", packagedURL.path,
                 "-f", "segment",
                 "-segment_times", times,
+                "-reset_timestamps", "1",
                 "-c", "copy",
                 "-map", "0:a",
                 segmentPattern,
@@ -188,15 +189,9 @@ enum ChapterAudioStore {
     /// pass — legacy WAVs were already normalized by the old pipeline).
     private static func transcode(source: URL, destination: URL, settings: AppSettings) async throws {
         guard let ffmpeg = await FFmpegLocator.resolveAsync(settings: settings) else { throw PackagerError.ffmpegNotFound }
-        var arguments = ["-y", "-hide_banner", "-loglevel", "error", "-i", source.path]
-        switch destination.pathExtension.lowercased() {
-        case "m4a":
-            arguments += ["-c:a", "aac", "-b:a", "\(max(16, settings.aacBitrateKbps))k", "-f", "ipod", destination.path]
-        case "mp3":
-            arguments += ["-c:a", "libmp3lame", "-qscale:a", String(settings.mp3Quality), destination.path]
-        default:
-            throw ChapterAudioEncoder.EncoderError.unsupportedOutput(destination.pathExtension)
-        }
+        let aacEncoder = AudioPolish.preferredAACEncoder(ffmpeg: ffmpeg)
+        let arguments = ["-y", "-hide_banner", "-loglevel", "error", "-i", source.path]
+            + (try AudioPolish.codecArguments(for: destination, settings: settings, aacEncoder: aacEncoder))
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try await FFmpegRunner.run(executable: ffmpeg, arguments: arguments)
     }

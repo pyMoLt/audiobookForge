@@ -143,6 +143,17 @@ final class PhononEnvironmentManager: @unchecked Sendable {
         FileManager.default.fileExists(atPath: neuralDirectory(for: language).appendingPathComponent("bundle.json").path)
     }
 
+    /// a bundle from the 0.4.x exporter (no `mimi` section in
+    /// bundle.json). It still loads with the v0.9 package, but a fresh export
+    /// runs ~45 % faster on the Neural Engine (M5 Pro: 44x → 64x), so the
+    /// component offers an update.
+    func isNeuralOutdated(_ language: String) -> Bool {
+        let url = neuralDirectory(for: language).appendingPathComponent("bundle.json")
+        guard let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return json["mimi"] == nil
+    }
+
     /// The bundled exporter (`Contents/MacOS/phonon-coreml-export`).
     var exporterURL: URL? {
         let url = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("phonon-coreml-export")

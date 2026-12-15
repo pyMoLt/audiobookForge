@@ -44,7 +44,9 @@ struct KokoroEngine: TTSEngine {
         case .kokoro: return Self.standardVoices
         case .kokoroGerman:
             return [TTSVoiceOption(id: "martin", displayName: "Martin (DE, männlich)"),
-                    TTSVoiceOption(id: "victoria", displayName: "Victoria (DE, weiblich)")]
+                    TTSVoiceOption(id: "victoria", displayName: "Victoria (DE, weiblich)"),
+                    TTSVoiceOption(id: "kerstin", displayName: "Kerstin (DE, weiblich)"),
+                    TTSVoiceOption(id: "anna", displayName: "Anna (DE, weiblich)")]
         case .kokoroThorsten:
             return [TTSVoiceOption(id: "thorsten", displayName: "Thorsten (DE, männlich)")]
         default: return []

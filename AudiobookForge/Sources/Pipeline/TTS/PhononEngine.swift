@@ -140,12 +140,7 @@ struct PhononEngine: TTSEngine {
                 segments: plan.segments, voice: voice, language: language,
                 directory: environment.neuralDirectory(for: model(for: language))
             ) { index, samples in
-                var pcm = Data(capacity: samples.count * 2)
-                for sample in samples {
-                    var value = Int16(max(-1, min(1, sample)) * 32767).littleEndian
-                    withUnsafeBytes(of: &value) { pcm.append(contentsOf: $0) }
-                }
-                try encoder.write(pcm)
+                try encoder.write(ChapterAudioEncoder.pcm16(samples))
                 var duration = Double(samples.count) / Double(rate)
                 let pause = index < plan.pauses_ms.count ? plan.pauses_ms[index] : 0
                 if pause > 0 {

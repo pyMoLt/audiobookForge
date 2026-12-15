@@ -4,7 +4,7 @@ import Foundation
 /// diagnosed after the fact without re-running anything.
 final class RunLogger: @unchecked Sendable {
     let fileURL: URL
-    private let handle: FileHandle?
+    private var handle: FileHandle?  // only touched on `queue`
     private let queue = DispatchQueue(label: "AudiobookForge.RunLogger")
     /// Mirrors every line to the live progress view (set by the pipeline).
     var onLine: (@Sendable (String) -> Void)?
@@ -29,15 +29,24 @@ final class RunLogger: @unchecked Sendable {
         queue.sync {
             let timestamp = ISO8601DateFormatter().string(from: Date())
             let line = "[\(timestamp)] \(message)\n"
-            handle?.seekToEndOfFile()
-            handle?.write(Data(line.utf8))
+            // Throwing APIs: the ObjC seekToEndOfFile/write raise an
+            // exception on a closed handle, and since the quality check runs
+            // detached, a late line after close() crashed the app.
+            guard let handle else { return }
+            do {
+                _ = try handle.seekToEnd()
+                try handle.write(contentsOf: Data(line.utf8))
+            } catch {
+                self.handle = nil
+            }
         }
         onLine?(message)
     }
 
     func close() {
         queue.sync {
-            handle?.closeFile()
+            try? handle?.close()
+            handle = nil
         }
     }
 

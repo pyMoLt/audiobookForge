@@ -244,7 +244,7 @@ struct ContentView: View {
         case .none, .home:
             LibraryHomeView(selection: $selection, importingFiles: importingFiles, onImport: importDocuments)
         case .settings(let pane):
-            SettingsView(pane: pane)
+            SettingsView(pane: pane, onSelectPane: { selection = .settings($0) })
         case .book(let id):
             if libraryStore.book(id: id) != nil {
                 BookDetailView(bookID: id)

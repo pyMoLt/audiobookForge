@@ -10,3 +10,6 @@ dist/
 *.pyc
 .agent-state*
 PROGRESS*.md
+
+# Written by tuist, contains local paths
+Generate Project.xcscheme

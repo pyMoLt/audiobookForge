@@ -56,7 +56,17 @@ actor VoicePreviewService {
             return cached
         }
 
-        let engine = TTSEngineFactory.engine(for: request.voiceID.engine, settings: settings)
+        // Master live previews (including custom cloned voices) to the exact
+        // same -18 LUFS calm loudness + -1.5 dBTP limiter + de-esser polish as
+        // the bundled gallery samples so every voice plays at one consistent level.
+        var previewSettings = settings
+        previewSettings.loudnessNormalizationEnabled = true
+        previewSettings.loudnessMode = .calm
+        previewSettings.loudnessTargetLUFS = -18.0
+        previewSettings.loudnessTruePeakDB = -1.5
+        previewSettings.audioEnhancementEnabled = true
+
+        let engine = TTSEngineFactory.engine(for: request.voiceID.engine, settings: previewSettings)
         guard await engine.isReady(voice: request.voiceID.voice) else {
             throw TTSEngineError.notReady(L("Stimme ist nicht eingerichtet — siehe Einstellungen → Engines & Downloads."))
         }

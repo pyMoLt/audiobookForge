@@ -51,6 +51,6 @@ echo "STEP Aktualisiere pip ..."
 "$VENV_DIR/bin/pip" install --upgrade pip -q
 
 echo "STEP Installiere piper-tts ..."
-"$VENV_DIR/bin/pip" install -q piper-tts
+"$VENV_DIR/bin/pip" install -q -U "piper-tts>=1.9.1"
 
 echo "DONE Piper-Umgebung ist einsatzbereit. Stimmen können jetzt in den Einstellungen heruntergeladen werden."

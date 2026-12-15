@@ -7,62 +7,113 @@ import SwiftUI
 /// four times.
 struct SettingsView: View {
     var pane: SettingsPane = .voices
+    var onSelectPane: ((SettingsPane) -> Void)? = nil
 
-    init(pane: SettingsPane = .voices) {
+    init(pane: SettingsPane = .voices, onSelectPane: ((SettingsPane) -> Void)? = nil) {
         self.pane = pane
+        self.onSelectPane = onSelectPane
     }
 
     /// Every settings field appears in exactly one area (
     /// nothing is lost; the mirror test walks this mapping).
     static let settingsBuckets: [(name: String, fields: [String])] = [
-        ("Stimmen", ["defaultVoiceDE", "defaultVoiceEN", "defaultVoicesByLanguage", "preferredCloneEngine", "voicePreviewSentenceCount", "voicePreviewMaxCharacters", "autoSelectEngineByLanguage", "ttsEngine", "phononVoice", "pocketVoice", "kokoroVoice", "piperVoice", "kokoroGermanVoice", "supertonicVoice"]),
+        ("Stimmen", ["defaultVoiceDE", "defaultVoiceEN", "defaultVoicesByLanguage", "preferredCloneEngine", "voicePreviewSentenceCount", "voicePreviewMaxCharacters", "autoSelectEngineByLanguage", "ttsEngine", "phononVoice", "pocketVoice", "kokoroVoice", "piperVoice", "kokoroGermanVoice", "supertonicVoice", "mlxAudioVoices"]),
         ("Sprechfluss", ["sentencePauseMs", "paragraphPauseMs", "headingPauseMs", "listItemPauseMs", "figurePauseMs", "chapterLeadInMs", "chapterTailMs", "pauseJitterPercent", "naturalPauseRhythm", "pauseVariationMs", "kokoroSpeed", "kokoroGermanSpeed", "kokoroThorstenSpeed", "piperSpeed", "piperNoiseScale", "piperNoiseW", "supertonicSpeed", "supertonicPauseSeconds", "phononSpeed", "phononTemperature", "pocketTemperature", "phononEnglish31m", "phononRefinementSteps", "pocketHighQuality", "supertonicSteps", "supertonicChunkCharacters", "omniVoiceSteps"]),
         ("Ausgabe", ["defaultOutputFormat", "outputBaseFolderPath", "outputFolderTemplate", "mp3Quality", "aacBitrateKbps", "loudnessNormalizationEnabled", "loudnessMode", "audioEnhancementEnabled", "audioDefaultsRevision", "loudnessTargetLUFS", "loudnessTruePeakDB", "loudnessRangeLU", "keepChapterAudioAfterPackaging"]),
         ("Textaufbereitung", ["stripRecurringHeadersFooters", "includeFootnotes", "minimumChapterCharacters", "targetChapterCharacters", "excludeBackMatterSections", "defaultDocumentType", "bookTuning", "paperTuning", "reportTuning", "autoSplitEnabled", "autoSplitTargetCharacters", "boxLabelHandling", "speakHeadingNumbers"]),
-        ("KI & Zusammenfassung", ["llmProvider", "llmBaseURL", "llmAPIKey", "llmModel", "omlxBaseURL", "omlxAPIKey", "omlxModel", "omlxGeneration", "lmStudioGeneration", "llmContextLimitTokens", "llmRequestTimeoutSeconds", "llmConnectionTimeoutSeconds", "correctImplausibleServerPresets", "autoStartOMLX", "autoUnloadOMLXAfterPass", "promptTemplates", "summarizationChunkCharacterBudget", "aiChapterMaxCharacters", "minAIChapterCharacters", "aiChapterContinuityEnabled", "summarizationBatchTolerance"]),
+        ("KI & Zusammenfassung", ["llmProvider", "llmBaseURL", "llmAPIKey", "llmModel", "omlxBaseURL", "omlxAPIKey", "omlxModel", "customLLMBaseURL", "customLLMModel", "omlxGeneration", "lmStudioGeneration", "customLLMGeneration", "llmPerModelGeneration", "llmModelProfiles", "llmSchemaOptOutModels", "llmContextLimitTokens", "llmRequestTimeoutSeconds", "llmConnectionTimeoutSeconds", "correctImplausibleServerPresets", "autoStartOMLX", "autoUnloadOMLXAfterPass", "promptTemplates", "summarizationChunkCharacterBudget", "aiChapterMaxCharacters", "minAIChapterCharacters", "aiChapterContinuityEnabled", "summarizationBatchTolerance"]),
         ("Bilder", ["llmVisionTimeoutSeconds", "llmVisionThinkingMode", "llmVisionModelOverride", "describeImagesWithVisionModel", "minimumImageDimensionForVisionPass", "imageDescriptionScope", "minimumImageAreaPercent", "minimumImageKilobytes", "maximumImageAspectRatio", "detectVectorFigures", "removeFigureLabelText", "keepFigureCaptions", "removeCrossReferences", "imageDescriptionLabel"]),
         ("Erscheinungsbild", ["appearanceMode", "textSizeStep", "accent", "glassIntensity", "motionMode", "flowBackgroundEnabled", "sidebarGrouping", "appLanguage", "soundEffectsEnabled", "owlPostEnabled", "loadingQuipsEnabled", "lesserDogEnabled", "pixelMode", "unlockedAchievements", "dogPets"]),
         ("Engines & Downloads", []),
-        ("Leistung", ["powerModeOnAdapter", "powerModeOnBattery", "ttsParallelWorkers", "ttsWorkersByEngine", "omlxParallelRequests", "lmStudioParallelRequests", "visionParallelRequests", "ramWatchdog", "ramWatchdogEnabled", "ramWatchdogAuto", "ramWatchdogManualLimitGB", "speicher"]),
+        ("Leistung", ["powerModeOnAdapter", "powerModeOnBattery", "ttsParallelWorkers", "ttsWorkersByEngine", "v5SpeedDefaultsRevision", "omlxParallelRequests", "lmStudioParallelRequests", "customLLMParallelRequests", "visionParallelRequests", "ramWatchdog", "ramWatchdogEnabled", "ramWatchdogAuto", "ramWatchdogManualLimitGB", "speicher"]),
         ("Diagnose", ["dependencyPathOverrides", "kokoroModelRepo"]),
     ]
 
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
     /// Page lying underneath (the destination when turning forward).
     @State private var basePane: SettingsPane?
-    /// Page currently swinging around the spine, on top of everything.
+    /// Page currently curling over the spine, on top of everything.
     @State private var turningPane: SettingsPane?
-    @State private var turnAngle: Double = 0
+    /// 0 = flat on top of stack, 1 = completely turned past the left spine.
+    @State private var curlProgress: Double = 0
+    @State private var isDraggingTurn = false
+    @State private var dragTargetPane: SettingsPane?
+    @State private var dragForward = true
+    @State private var skipNextOnChangeTurn = false
+    @State private var hoveringNextCorner = false
+    @State private var hoveringPrevCorner = false
+
+    private var reduceMotion: Bool {
+        systemReduceMotion || settingsStore.settings.motionMode != .system
+    }
+
+    private var nextPane: SettingsPane? {
+        let all = SettingsPane.allCases
+        guard let i = all.firstIndex(of: pane), i + 1 < all.count else { return nil }
+        return all[i + 1]
+    }
+
+    private var previousPane: SettingsPane? {
+        let all = SettingsPane.allCases
+        guard let i = all.firstIndex(of: pane), i > 0 else { return nil }
+        return all[i - 1]
+    }
 
     var body: some View {
         let base = basePane ?? pane
-        ZStack {
-            page(base)
-                .overlay {
-                    // The page underneath sits in the turning page's shadow.
-                    Color.black.opacity(turningPane == nil ? 0 : 0.16 * (1 - abs(turnAngle) / 90))
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
-                        .allowsHitTesting(false)
-                }
-                .zIndex(0)
-            if let turningPane {
-                page(turningPane)
+        GeometryReader { geo in
+            ZStack {
+                page(base)
                     .overlay {
-                        // Light catching the lifted page.
-                        LinearGradient(colors: [.clear, Color.white.opacity(0.35 * abs(turnAngle) / 90)], startPoint: .leading, endPoint: .trailing)
+                        // Soft ambient shadow cast onto the underlying page mid-turn.
+                        let shade = turningPane == nil ? 0.0 : sin(min(max(curlProgress, 0), 1) * .pi) * (colorScheme == .dark ? 0.24 : 0.12)
+                        Color.black.opacity(shade)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
                             .allowsHitTesting(false)
                     }
-                    .rotation3DEffect(.degrees(turnAngle), axis: (x: 0, y: 1, z: 0), anchor: .leading, anchorZ: 0, perspective: 0.35)
-                    .shadow(color: .black.opacity(0.28 * abs(turnAngle) / 90 + 0.05), radius: 26, x: 18)
-                    .allowsHitTesting(false)
-                    .zIndex(1)
+                    .zIndex(0)
+
+                if let turningPane {
+                    page(turningPane)
+                        .modifier(OrganicPageCurlModifier(
+                            progress: curlProgress,
+                            size: geo.size,
+                            isDark: colorScheme == .dark,
+                            reduceMotion: reduceMotion
+                        ))
+                        .allowsHitTesting(false)
+                        .zIndex(1)
+                }
+
+                // Interactive edge strips & subtle corner cues: drag OR 1-click to turn.
+                if onSelectPane != nil {
+                    if let next = nextPane {
+                        edgeTurnHandle(forward: true, target: next, width: geo.size.width)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                            .zIndex(2)
+                    }
+                    if let prev = previousPane {
+                        edgeTurnHandle(forward: false, target: prev, width: geo.size.width)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                            .zIndex(2)
+                    }
+                }
             }
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 14)
         .padding(.top, 4)
         .navigationTitle(pane.title)
-        .onChange(of: pane) { old, new in turn(from: old, to: new) }
+        .onChange(of: pane) { old, new in
+            if skipNextOnChangeTurn {
+                skipNextOnChangeTurn = false
+                return
+            }
+            turn(from: old, to: new)
+        }
     }
 
     private func page(_ pane: SettingsPane) -> some View {
@@ -71,34 +122,312 @@ struct SettingsView: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
     }
 
-    /// Forward: the current page lies on top and swings away over the
-    /// spine, revealing the next one. Backward: the previous page swings
-    /// back from the spine and settles on top.
+    /// Subtle right/left margin strip: drag to peel the page interactively, or
+    /// click the quiet bottom corner button for an instant 1-click page turn.
+    private func edgeTurnHandle(forward: Bool, target: SettingsPane, width: CGFloat) -> some View {
+        let isHovered = forward ? hoveringNextCorner : hoveringPrevCorner
+        return ZStack(alignment: forward ? .bottomTrailing : .bottomLeading) {
+            Color.clear
+                .frame(width: 26)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 6)
+                        .onChanged { value in
+                            handleEdgeDrag(value: value, forward: forward, target: target, pageWidth: width)
+                        }
+                        .onEnded { value in
+                            finishEdgeDrag(value: value, forward: forward, target: target, pageWidth: width)
+                        }
+                )
+            Button {
+                onSelectPane?(target)
+            } label: {
+                HStack(spacing: 4) {
+                    if !forward {
+                        Image(systemName: "chevron.left")
+                            .appFont(size: 10, weight: .semibold)
+                    }
+                    if isHovered {
+                        Text(target.title)
+                            .flowFont(.caption2, weight: .medium)
+                            .transition(.opacity)
+                    }
+                    if forward {
+                        Image(systemName: "chevron.right")
+                            .appFont(size: 10, weight: .semibold)
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, isHovered ? 10 : 7)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.primary.opacity(isHovered ? 0.08 : 0.03)))
+                .padding(10)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(.easeOut(duration: 0.16)) {
+                    if forward { hoveringNextCorner = hovering } else { hoveringPrevCorner = hovering }
+                }
+            }
+            .help(forward
+                  ? String(format: L("Nächste Seite (%@) — klicken oder am Rand ziehen"), target.title)
+                  : String(format: L("Vorherige Seite (%@) — klicken oder am Rand ziehen"), target.title))
+        }
+    }
+
+    private func handleEdgeDrag(value: DragGesture.Value, forward: Bool, target: SettingsPane, pageWidth: CGFloat) {
+        let span = max(pageWidth * 0.68, 220)
+        if !isDraggingTurn {
+            let validDirection = forward ? value.translation.width < -4 : value.translation.width > 4
+            guard validDirection else { return }
+            isDraggingTurn = true
+            dragForward = forward
+            dragTargetPane = target
+            if forward {
+                basePane = target
+                turningPane = pane
+            } else {
+                basePane = pane
+                turningPane = target
+            }
+        }
+        guard dragForward == forward else { return }
+        if forward {
+            curlProgress = min(max(-value.translation.width / span, 0), 1)
+        } else {
+            curlProgress = min(max(1.0 - value.translation.width / span, 0), 1)
+        }
+    }
+
+    private func finishEdgeDrag(value: DragGesture.Value, forward: Bool, target: SettingsPane, pageWidth: CGFloat) {
+        guard isDraggingTurn, dragForward == forward else { return }
+        isDraggingTurn = false
+        let span = max(pageWidth * 0.68, 220)
+        let shouldCommit: Bool = forward
+            ? (curlProgress > 0.28 || -value.predictedEndTranslation.width > span * 0.42)
+            : (curlProgress < 0.72 || value.predictedEndTranslation.width > span * 0.42)
+
+        let finishAnimation: Animation = reduceMotion
+            ? .easeOut(duration: 0.18)
+            : .spring(response: 0.44, dampingFraction: 0.86)
+
+        if shouldCommit {
+            skipNextOnChangeTurn = true
+            onSelectPane?(target)
+            withAnimation(finishAnimation) {
+                curlProgress = forward ? 1.0 : 0.0
+            } completion: {
+                basePane = target
+                turningPane = nil
+                curlProgress = 0
+                dragTargetPane = nil
+            }
+        } else {
+            withAnimation(finishAnimation) {
+                curlProgress = forward ? 0.0 : 1.0
+            } completion: {
+                basePane = pane
+                turningPane = nil
+                curlProgress = 0
+                dragTargetPane = nil
+            }
+        }
+    }
+
+    /// Forward: the current page lifts at its right corner and curls organically
+    /// over the spine, revealing the next page underneath. Backward: the previous
+    /// page uncurls from the spine back onto the stack.
     private func turn(from old: SettingsPane, to new: SettingsPane) {
         let order = SettingsPane.allCases
         let forward = (order.firstIndex(of: new) ?? 0) >= (order.firstIndex(of: old) ?? 0)
-        let duration = 0.6
+        let anim: Animation = reduceMotion
+            ? .easeInOut(duration: 0.2)
+            : .spring(response: 0.54, dampingFraction: 0.85)
         if forward {
             basePane = new
             turningPane = old
-            turnAngle = 0
-            withAnimation(.timingCurve(0.5, 0.0, 0.3, 1, duration: duration)) {
-                turnAngle = -90
+            curlProgress = 0
+            withAnimation(anim) {
+                curlProgress = 1.0
             } completion: {
+                guard !isDraggingTurn else { return }
+                basePane = new
                 turningPane = nil
-                turnAngle = 0
+                curlProgress = 0
             }
         } else {
             basePane = old
             turningPane = new
-            turnAngle = -90
-            withAnimation(.timingCurve(0.3, 0.0, 0.25, 1, duration: duration)) {
-                turnAngle = 0
+            curlProgress = 1.0
+            withAnimation(anim) {
+                curlProgress = 0.0
             } completion: {
+                guard !isDraggingTurn else { return }
                 basePane = new
                 turningPane = nil
+                curlProgress = 0
             }
         }
+    }
+}
+
+/// Organic pure-SwiftUI cylindrical page-curl modifier: peels the page
+/// along a slightly diagonal fold line from right edge to left spine with a
+/// rolling paper-back flap, specular crest highlight, inner crease shade and
+/// travelling drop shadow — zero Metal toolchain needed, 120fps, smooth for
+/// both 1-click spring turns and live trackpad/mouse dragging.
+private struct OrganicPageCurlModifier: ViewModifier, @preconcurrency Animatable {
+    var progress: Double
+    let size: CGSize
+    let isDark: Bool
+    let reduceMotion: Bool
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let p = min(max(progress, 0), 1)
+        if reduceMotion {
+            content.opacity(1.0 - p)
+        } else {
+            let width = max(size.width, 1)
+            let mid = sin(p * .pi)
+            let edgeFade = min(1.0, p / 0.06) * min(1.0, (1.0 - p) / 0.08)
+            // Fold sweeps smoothly from right edge (width) to past left spine.
+            let foldX = width * (1.0 - p)
+            // Natural slight corner lead: bottom leads top by a few degrees mid-turn.
+            let skew = min(width * 0.08, 56) * mid
+            // Rolled-over back flap width grows as the page lifts, then tucks into the spine.
+            let flapWidth = min(width * 0.24, max(28, width * 0.22 * mid + 20 * p))
+            let paperBack = isDark
+                ? Color(red: 0.148, green: 0.142, blue: 0.135)
+                : Color(red: 0.968, green: 0.954, blue: 0.928)
+
+            ZStack(alignment: .leading) {
+                // 1. Turning front page, peeled away cleanly along the curved diagonal fold.
+                content
+                    .overlay {
+                        // Gentle curvature shading approaching the fold ridge.
+                        LinearGradient(
+                            colors: [.clear, .clear, Color.black.opacity((isDark ? 0.22 : 0.11) * edgeFade)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(width: max(foldX + skew, 1))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .allowsHitTesting(false)
+                    }
+                    .mask(PagePeelMask(foldX: foldX, skew: skew))
+                    // Subtle micro-arch lift near the spine as the sheet bends.
+                    .rotation3DEffect(
+                        .degrees(-6.5 * mid),
+                        axis: (x: 0, y: 1, z: 0),
+                        anchor: .leading,
+                        perspective: 0.45
+                    )
+
+                // 2. Travelling cast shadow falling onto the next page to the right of the curl.
+                if edgeFade > 0.01 {
+                    LinearGradient(
+                        colors: [Color.black.opacity((isDark ? 0.36 : 0.20) * edgeFade), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: 44 + 28 * mid)
+                    .offset(x: foldX - skew * 0.25)
+                    .allowsHitTesting(false)
+                }
+
+                // 3. Curled-over paper reverse flap with specular ridge & crease shadow.
+                if edgeFade > 0.01 {
+                    let flapLeading = foldX - flapWidth
+                    ZStack {
+                        PageFlapShape(skew: skew)
+                            .fill(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: paperBack.opacity(0.96), location: 0.0),
+                                        .init(color: isDark ? Color(red: 0.21, green: 0.20, blue: 0.19) : Color(red: 0.995, green: 0.988, blue: 0.972), location: 0.68),
+                                        .init(color: paperBack, location: 0.88),
+                                        .init(color: isDark ? Color(red: 0.09, green: 0.085, blue: 0.08) : Color(red: 0.86, green: 0.84, blue: 0.80), location: 1.0),
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                        // Subtle edge highlight along the outer lifted paper edge.
+                        PageFlapShape(skew: skew)
+                            .stroke(Color.white.opacity(isDark ? 0.10 : 0.65), lineWidth: 0.8)
+                    }
+                    .frame(width: flapWidth)
+                    .shadow(color: .black.opacity((isDark ? 0.38 : 0.18) * edgeFade), radius: 14, x: -6, y: 2)
+                    .offset(x: flapLeading)
+                    .opacity(edgeFade)
+                    .allowsHitTesting(false)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+        }
+    }
+}
+
+/// Mask revealing the still-unturned left portion of the sheet up to the curved diagonal fold.
+private struct PagePeelMask: Shape {
+    var foldX: CGFloat
+    var skew: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(foldX, skew) }
+        set { foldX = newValue.first; skew = newValue.second }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let topX = foldX + skew * 0.45
+        let bottomX = foldX - skew * 0.55
+        let controlX = foldX + skew * 0.28
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: topX, y: rect.minY))
+        path.addQuadCurve(
+            to: CGPoint(x: bottomX, y: rect.maxY),
+            control: CGPoint(x: controlX, y: rect.midY)
+        )
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Gently bowed paper-reverse strip rolling across the page along the fold.
+private struct PageFlapShape: Shape {
+    var skew: CGFloat
+
+    var animatableData: CGFloat {
+        get { skew }
+        set { skew = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let topOffset = skew * 0.45
+        let bottomOffset = -skew * 0.55
+        let midBend = skew * 0.28
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + topOffset * 0.6, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX + topOffset, y: rect.minY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.maxX + bottomOffset, y: rect.maxY),
+            control: CGPoint(x: rect.maxX + midBend, y: rect.midY)
+        )
+        path.addLine(to: CGPoint(x: rect.minX + bottomOffset * 0.6, y: rect.maxY))
+        path.addQuadCurve(
+            to: CGPoint(x: rect.minX + topOffset * 0.6, y: rect.minY),
+            control: CGPoint(x: rect.minX + midBend * 0.55, y: rect.midY)
+        )
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -238,6 +567,7 @@ extension AnyTransition {
 private struct VoicesSettingsPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @State private var galleryMode: GalleryRequest?
+    @State private var addOwnVoiceMode: VoiceCloneEditorView.Mode?
 
     struct GalleryRequest: Identifiable {
         let id = UUID()
@@ -246,30 +576,13 @@ private struct VoicesSettingsPane: View {
 
     var body: some View {
         @Bindable var store = settingsStore
-        VStack(alignment: .leading, spacing: 30) {
+        VStack(alignment: .leading, spacing: 26) {
             PillSection("Standardstimmen", footer: "Neue Bücher bekommen automatisch die Stimme ihrer Sprache — pro Buch in der Prüfung änderbar.") {
                 DefaultVoiceCard(language: "Deutsch", flag: "DE", voice: $store.settings.defaultVoiceDE, languageCode: "de") {
                     galleryMode = GalleryRequest(languageCode: "de")
                 }
                 DefaultVoiceCard(language: "Englisch", flag: "EN", voice: $store.settings.defaultVoiceEN, languageCode: "en") {
                     galleryMode = GalleryRequest(languageCode: "en")
-                }
-                ForEach(["fr", "es", "it"], id: \.self) { code in
-                    DefaultVoiceCard(language: languageDisplayName(code), flag: code.uppercased(), voice: Binding(
-                        get: { store.settings.defaultVoiceID(forLanguage: code) },
-                        set: { store.settings.defaultVoicesByLanguage[code] = $0 }
-                    ), languageCode: code) {
-                        galleryMode = GalleryRequest(languageCode: code)
-                    }
-                }
-                DefaultVoiceCard(language: "Andere Sprachen", flag: "··", voice: Binding(
-                    get: { store.settings.fallbackVoice },
-                    set: { store.settings.setFallbackVoice($0) }
-                ), languageCode: nil, title: L("Für andere Sprachen")) {
-                    galleryMode = GalleryRequest(languageCode: nil)
-                }
-                PillRow(title: "Engine nach Sprache wählen", subtitle: "Erkennt die Buchsprache und nimmt die passende Standardstimme; aus = immer die Stimme für andere Sprachen.") {
-                    PillToggle(isOn: $store.settings.autoSelectEngineByLanguage)
                 }
             }
 
@@ -293,35 +606,73 @@ private struct VoicesSettingsPane: View {
             }
 
             PillSection("Eigene Stimmen") {
-                PillRow(title: "Klon-Engine", subtitle: "Liest mit deiner eigenen Stimme vor — läuft vollständig lokal. Pocket TTS ist deutlich schneller, OmniVoice kann mehr Sprachen.") {
-                    SegmentedPills(selection: $store.settings.preferredCloneEngine, options: [
-                        PillOption(value: TTSEngineID.pocketTTS, label: "Pocket TTS", verbatim: true),
-                        PillOption(value: TTSEngineID.omniVoice, label: "OmniVoice", verbatim: true),
-                    ], size: .small)
+                PillRow(title: "Standard-Klon-Engine", subtitle: "Fallback für eigene Stimmen (pro Stimme in der Galerie überschreibbar).") {
+                    CloneEnginePillPicker(selection: $store.settings.preferredCloneEngine)
                 }
-                PillRow(title: "Eigene Stimme anlegen", subtitle: "10–20 Sekunden ins Mikrofon sprechen oder eine Audiodatei importieren.") {
-                    Button("Stimme anlegen …") { galleryMode = GalleryRequest(languageCode: nil) }
-                        .buttonStyle(.flowSecondary)
+                PillRow(title: "Eigene Stimme hinzufügen", subtitle: "Aufnehmen, Audiodatei importieren oder per Text beschreiben.") {
+                    HStack(spacing: 8) {
+                        Button("Aufnehmen / Import …") { addOwnVoiceMode = .record }
+                            .buttonStyle(.flowSecondary)
+                        Button("Beschreiben …") { addOwnVoiceMode = .describe }
+                            .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
+                    }
                 }
             }
 
-            PillSection("Hörprobe") {
-                PillRow(title: "Länge der Hörprobe", subtitle: "Wie viele Sätze die Probe in der Galerie und Prüfung vorliest.") {
-                    PillStepper(value: $store.settings.voicePreviewSentenceCount, range: 1...8, suffix: "Sätze")
+            AdvancedSection(
+                "Erweitert",
+                subtitle: "Weitere Sprachen (FR, ES, IT, Fallback), Sprachautomatik & Hörproben-Länge",
+                systemImage: "globe"
+            ) {
+                PillSection("Weitere Sprachen") {
+                    ForEach(["fr", "es", "it"], id: \.self) { code in
+                        DefaultVoiceCard(language: languageDisplayName(code), flag: code.uppercased(), voice: Binding(
+                            get: { store.settings.defaultVoiceID(forLanguage: code) },
+                            set: { store.settings.defaultVoicesByLanguage[code] = $0 }
+                        ), languageCode: code) {
+                            galleryMode = GalleryRequest(languageCode: code)
+                        }
+                    }
+                    DefaultVoiceCard(language: "Andere Sprachen", flag: "··", voice: Binding(
+                        get: { store.settings.fallbackVoice },
+                        set: { store.settings.setFallbackVoice($0) }
+                    ), languageCode: nil, title: L("Für andere Sprachen")) {
+                        galleryMode = GalleryRequest(languageCode: nil)
+                    }
+                    PillRow(title: "Engine nach Sprache wählen", subtitle: "Erkennt die Buchsprache und nimmt die passende Standardstimme; aus = immer die Stimme für andere Sprachen.") {
+                        PillToggle(isOn: $store.settings.autoSelectEngineByLanguage)
+                    }
                 }
-                PillRow(title: "Maximale Zeichen", subtitle: "Obergrenze für lange Sätze in der Hörprobe.") {
-                    PillStepper(value: $store.settings.voicePreviewMaxCharacters, range: 40...1200, step: 20)
+
+                PillSection("Hörprobe") {
+                    PillRow(title: "Länge der Hörprobe", subtitle: "Wie viele Sätze die Probe in der Galerie und Prüfung vorliest.") {
+                        PillStepper(value: $store.settings.voicePreviewSentenceCount, range: 1...8, suffix: "Sätze")
+                    }
+                    PillRow(title: "Maximale Zeichen", subtitle: "Obergrenze für lange Sätze in der Hörprobe.") {
+                        PillStepper(value: $store.settings.voicePreviewMaxCharacters, range: 40...1200, step: 20)
+                    }
                 }
             }
         }
         .sheet(item: $galleryMode) { request in
             VoiceGalleryView(onSelect: nil, currentVoice: nil, languageCode: request.languageCode)
         }
+        .sheet(isPresented: Binding(get: { addOwnVoiceMode != nil }, set: { if !$0 { addOwnVoiceMode = nil } })) {
+            if let mode = addOwnVoiceMode {
+                VoiceCloneEditorView(mode: mode) { _ in }
+            }
+        }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: DebugAutomation.navigate)) { note in
             let info = note.userInfo as? [String: String] ?? [:]
             if info["gallery"] == "open" { galleryMode = GalleryRequest(languageCode: nil) }
             if info["gallery"] == "close" { galleryMode = nil }
+            switch info["voiceEditor"] {
+            case "record": addOwnVoiceMode = .record
+            case "describe": addOwnVoiceMode = .describe
+            case "close": addOwnVoiceMode = nil
+            default: break
+            }
         }
         #endif
     }
@@ -338,16 +689,15 @@ private struct DefaultVoiceCard: View {
     var onOpenGallery: () -> Void
 
     @StateObject private var preview = VoicePreviewPlayer()
+    @State private var showPicker = false
     @Environment(SettingsStore.self) private var settingsStore
 
     private var profile: VoiceProfile? { VoiceCatalog.profile(for: voice) }
-    private var candidates: [VoiceProfile] {
-        // The recommended voices (plus the current one); everything else
-        // lives in the gallery.
-        VoiceCatalog.profiles(language: languageCode ?? "de").filter { $0.featured || $0.id == voice }
-    }
+    private var clone: VoiceClone? { VoiceCloneStore.shared.clone(forVoice: voice.voice) }
 
     var body: some View {
+        let resolvedClone = clone
+        let cloneEngine = resolvedClone?.effectiveEngine(fallback: settingsStore.settings.preferredCloneEngine) ?? voice.engine
         HStack(spacing: 16) {
             Text(flag)
                 .appFont(size: 13, weight: .heavy, design: .rounded)
@@ -360,7 +710,7 @@ private struct DefaultVoiceCard: View {
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.6)
-                Text(profile?.displayName ?? voice.voice)
+                Text(profile?.displayName ?? resolvedClone?.name ?? (voice.voice.hasPrefix("clone:") ? L("Eigene Stimme") : voice.voice))
                     .flowFont(.title3)
                 if let profile {
                     let stars = Text(String(repeating: "★", count: profile.quality.points) + String(repeating: "☆", count: max(0, 3 - profile.quality.points)))
@@ -370,23 +720,33 @@ private struct DefaultVoiceCard: View {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) {
                             StatusBadge(text: profile.gender.label, tint: .secondary)
-                            StatusBadge(text: profile.speed.label, systemImage: "hare")
+                            StatusBadge(text: profile.speed.label, systemImage: profile.speed.systemImage)
+                                .help(profile.speed.detail)
                             stars
                         }
                         HStack(spacing: 6) {
-                            StatusBadge(text: profile.speed.label, systemImage: "hare")
+                            StatusBadge(text: profile.speed.label, systemImage: profile.speed.systemImage)
+                                .help(profile.speed.detail)
                             stars
                         }
                         stars
+                    }
+                } else if let resolvedClone {
+                    HStack(spacing: 6) {
+                        StatusBadge(text: L("Eigene Stimme"), systemImage: resolvedClone.isDesigned ? "sparkles" : "mic.fill")
+                        StatusBadge(text: cloneEngine.shortName, tint: .secondary)
                     }
                 }
             }
             Spacer(minLength: 12)
             Button {
+                let settings = settingsStore.settings
                 if let profile {
-                    let settings = settingsStore.settings
                     preview.toggle(text: profile.sampleText, engineID: profile.id.engine, voice: profile.id.voice,
                                    speed: settings.defaultSpeed(for: profile.id.engine), settings: settings)
+                } else if let resolvedClone {
+                    let sampleText = VoiceCatalog.sample(for: resolvedClone.languageCode)
+                    preview.toggle(text: sampleText, engineID: cloneEngine, voice: voice.voice, speed: 1.0, settings: settings)
                 }
             } label: {
                 Image(systemName: preview.isPlaying || preview.isGenerating ? "stop.fill" : "play.fill")
@@ -396,47 +756,325 @@ private struct DefaultVoiceCard: View {
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: Circle())
             .help("Hörprobe")
-            Menu {
-                if languageCode == nil {
-                    ForEach(VoiceCatalog.galleryLanguages, id: \.self) { code in
-                        Menu(languageDisplayName(code)) {
-                            ForEach(VoiceCatalog.profiles(language: code).filter(\.featured)) { candidate in
-                                candidateButton(candidate)
-                            }
-                        }
-                    }
-                } else {
-                    ForEach(candidates) { candidate in candidateButton(candidate) }
-                }
-                Divider()
-                Button("In der Galerie durchhören …", action: onOpenGallery)
+
+            Button {
+                showPicker.toggle()
             } label: {
-                Text("Ändern")
-                    .flowFont(.body, weight: .semibold)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(.tint.opacity(0.13)))
-                    .foregroundStyle(.tint)
+                HStack(spacing: 5) {
+                    Text("Ändern")
+                    Image(systemName: "chevron.down")
+                        .appFont(size: 9, weight: .bold)
+                        .rotationEffect(.degrees(showPicker ? 180 : 0))
+                }
+                .flowFont(.body, weight: .semibold)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(.tint.opacity(0.13)))
+                .foregroundStyle(.tint)
             }
-            .menuStyle(.button)
             .buttonStyle(.plain)
-            .menuIndicator(.hidden)
             .fixedSize()
+            .popover(isPresented: $showPicker, arrowEdge: .bottom) {
+                VoiceQuickPickerPopover(
+                    selectedVoice: $voice,
+                    languageCode: languageCode,
+                    onOpenGallery: {
+                        showPicker = false
+                        onOpenGallery()
+                    },
+                    onDismiss: { showPicker = false }
+                )
+            }
         }
         .padding(18)
         .flowSurface(cornerRadius: Theme.Radius.row)
     }
+}
 
-    private func candidateButton(_ candidate: VoiceProfile) -> some View {
-        Button {
-            voice = candidate.id
-        } label: {
-            if candidate.id == voice {
-                Label(candidate.displayName, systemImage: "checkmark")
-            } else {
-                Text(verbatim: "\(candidate.displayName) · \(candidate.gender.label) · \(candidate.id.engine.shortName)")
-            }
+/// Structured pill-card popover replacing the flat native "Change" menu:
+/// groups recommended voices by engine (showing speed tier + exact license per
+/// engine, quality stars, gender, and inline preview) plus own voices at top.
+private struct VoiceQuickPickerPopover: View {
+    @Binding var selectedVoice: VoiceID
+    let languageCode: String?
+    var onOpenGallery: () -> Void
+    var onDismiss: () -> Void
+
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(\.flowAccent) private var accent
+    @StateObject private var preview = VoicePreviewPlayer()
+    @State private var searchText = ""
+    @State private var activeLanguage: String = "de"
+
+    private var effectiveLanguage: String { languageCode ?? activeLanguage }
+
+    private var matchingClones: [VoiceClone] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return VoiceCloneStore.shared.clones().filter { clone in
+            String(clone.languageCode.prefix(2)) == effectiveLanguage
+                && (q.isEmpty || clone.name.lowercased().contains(q))
         }
+    }
+
+    private var groupedVoices: [(engine: TTSEngineID, voices: [VoiceProfile])] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let pool = VoiceCatalog.profiles(language: effectiveLanguage).filter { profile in
+            let featuredOrActive = profile.featured || profile.id == selectedVoice || !q.isEmpty
+            guard featuredOrActive else { return false }
+            guard !q.isEmpty else { return true }
+            return profile.displayName.lowercased().contains(q)
+                || profile.id.engine.shortName.lowercased().contains(q)
+                || profile.id.engine.shortLicense.lowercased().contains(q)
+                || profile.gender.label.lowercased().contains(q)
+        }
+        let grouped = Dictionary(grouping: pool, by: { $0.id.engine })
+        return grouped.keys
+            .sorted { ($0.speedRank, $0.shortName) < ($1.speedRank, $1.shortName) }
+            .compactMap { engine in
+                guard let list = grouped[engine], !list.isEmpty else { return nil }
+                let sorted = list.sorted { (-$0.quality.points, $0.displayName) < (-$1.quality.points, $1.displayName) }
+                return (engine: engine, voices: sorted)
+            }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .appFont(size: 12)
+                TextField(L("Stimme oder Engine suchen …"), text: $searchText)
+                    .textFieldStyle(.plain)
+                    .flowFont(.callout)
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(Color.primary.opacity(0.06)))
+
+            if languageCode == nil {
+                SegmentedPills(
+                    selection: $activeLanguage,
+                    options: VoiceCatalog.galleryLanguages.map {
+                        PillOption(value: $0, label: $0.uppercased(), verbatim: true)
+                    },
+                    size: .small
+                )
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !matchingClones.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L("Eigene Stimmen"))
+                                .flowFont(.caption, weight: .semibold)
+                                .foregroundStyle(.tint)
+                                .textCase(.uppercase)
+                                .tracking(0.6)
+                                .padding(.horizontal, 4)
+
+                            ForEach(matchingClones) { clone in
+                                clonePill(clone)
+                            }
+                        }
+                    }
+
+                    ForEach(groupedVoices, id: \.engine) { group in
+                        VStack(alignment: .leading, spacing: 6) {
+                            engineHeader(group.engine)
+                            ForEach(group.voices) { profile in
+                                voicePill(profile)
+                            }
+                        }
+                    }
+
+                    if groupedVoices.isEmpty && matchingClones.isEmpty {
+                        Text(L("Keine passende Stimme gefunden."))
+                            .flowFont(.callout)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 20)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .frame(maxHeight: 380)
+
+            Divider()
+
+            Button(action: onOpenGallery) {
+                HStack {
+                    Label(L("Alle Stimmen in der Galerie …"), systemImage: "square.grid.2x2")
+                        .flowFont(.callout, weight: .semibold)
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .appFont(size: 10, weight: .semibold)
+                }
+                .foregroundStyle(.tint)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(accent.color.opacity(0.11)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .frame(width: 360)
+        .onAppear {
+            if let code = languageCode { activeLanguage = code }
+        }
+        .onDisappear { preview.stop() }
+    }
+
+    private func engineHeader(_ engine: TTSEngineID) -> some View {
+        let speed = VoiceSpeed.forEngine(engine)
+        return HStack(spacing: 6) {
+            Text(verbatim: engine.shortName)
+                .flowFont(.caption, weight: .bold)
+                .foregroundStyle(.primary)
+            HStack(spacing: 3) {
+                Image(systemName: speed.systemImage)
+                    .appFont(size: 9)
+                Text(speed.label)
+                    .appFont(size: 9.5, weight: .medium)
+            }
+            .foregroundStyle(.tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(accent.color.opacity(0.11)))
+            .help(speed.detail)
+            Spacer(minLength: 4)
+            Text(verbatim: engine.shortLicense)
+                .appFont(size: 9.5, weight: .regular)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func voicePill(_ profile: VoiceProfile) -> some View {
+        let isSelected = profile.id == selectedVoice
+        let isBusy = preview.currentVoiceID == profile.id && (preview.isPlaying || preview.isGenerating)
+        return HStack(spacing: 10) {
+            Button {
+                let settings = settingsStore.settings
+                preview.toggle(text: profile.sampleText, engineID: profile.id.engine, voice: profile.id.voice,
+                               speed: settings.defaultSpeed(for: profile.id.engine), settings: settings)
+            } label: {
+                Image(systemName: isBusy ? "stop.fill" : "play.fill")
+                    .appFont(size: 10, weight: .bold)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(Color.primary.opacity(0.08)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(L("Hörprobe"))
+
+            Button {
+                selectedVoice = profile.id
+                onDismiss()
+            } label: {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Text(profile.displayName)
+                                .flowFont(.callout, weight: isSelected ? .semibold : .medium)
+                                .foregroundStyle(.primary)
+                            Text(String(repeating: "★", count: profile.quality.points) + String(repeating: "☆", count: max(0, 3 - profile.quality.points)))
+                                .appFont(size: 9.5)
+                                .foregroundStyle(.orange)
+                        }
+                        HStack(spacing: 5) {
+                            Text(profile.gender.label)
+                                .appFont(size: 10)
+                                .foregroundStyle(.secondary)
+                            if let tag = profile.tags.first {
+                                Text(verbatim: "· \(L(tag))")
+                                    .appFont(size: 10)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .appFont(size: 11, weight: .bold)
+                            .foregroundStyle(.tint)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isSelected ? accent.color.opacity(0.13) : Color.primary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(isSelected ? accent.color.opacity(0.55) : Color.clear, lineWidth: 1.1)
+        )
+    }
+
+    private func clonePill(_ clone: VoiceClone) -> some View {
+        let engine = clone.effectiveEngine(fallback: settingsStore.settings.preferredCloneEngine)
+        let id = VoiceCloneStore.voiceID(for: clone, engine: engine)
+        let isSelected = id == selectedVoice
+        let isBusy = preview.currentVoiceID == id && (preview.isPlaying || preview.isGenerating)
+        return HStack(spacing: 10) {
+            Button {
+                preview.toggle(text: VoiceCatalog.sample(for: clone.languageCode), engineID: engine, voice: id.voice,
+                               speed: 1.0, settings: settingsStore.settings)
+            } label: {
+                Image(systemName: isBusy ? "stop.fill" : "play.fill")
+                    .appFont(size: 10, weight: .bold)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(Color.primary.opacity(0.08)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(L("Hörprobe"))
+
+            Button {
+                selectedVoice = id
+                onDismiss()
+            } label: {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(clone.name)
+                            .flowFont(.callout, weight: isSelected ? .semibold : .medium)
+                            .foregroundStyle(.primary)
+                        Text(verbatim: "\(engine.shortName) · \(engine.shortLicense)")
+                            .appFont(size: 10)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .appFont(size: 11, weight: .bold)
+                            .foregroundStyle(.tint)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isSelected ? accent.color.opacity(0.13) : Color.primary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(isSelected ? accent.color.opacity(0.55) : Color.clear, lineWidth: 1.1)
+        )
     }
 }
 
@@ -447,41 +1085,16 @@ private struct SpeechSettingsPane: View {
 
     var body: some View {
         @Bindable var store = settingsStore
-        VStack(alignment: .leading, spacing: 30) {
-            PillSection("Pausen", footer: "Die App plant Pausen an Satz-, Absatz- und Überschriftengrenzen und legt die Stille selbst in die Audiodaten — Mitlesen und Kapitelmarken bleiben exakt.") {
-                pauseRow("Zwischen Sätzen", "0 = natürliche Pause der Engine (im natürlichen Rhythmus mindestens 160 ms)", $store.settings.sentencePauseMs, 0...2000)
-                pauseRow("Nach Absätzen", nil, $store.settings.paragraphPauseMs, 0...2000)
-                pauseRow("Nach Überschriften", nil, $store.settings.headingPauseMs, 0...3000)
-                pauseRow("Nach Listenpunkten", nil, $store.settings.listItemPauseMs, 0...2000)
-                pauseRow("Nach Bildbeschreibungen", nil, $store.settings.figurePauseMs, 0...3000)
-                pauseRow("Kapitelanfang (Vorlauf)", nil, $store.settings.chapterLeadInMs, 0...3000)
-                pauseRow("Kapitelende (Auslauf)", nil, $store.settings.chapterTailMs, 0...5000)
-                PillRow(title: "Natürlicher Sprechrhythmus", subtitle: "Pausen folgen dem Text: länger nach „…“, Fragen, langen Sätzen und vor wörtlicher Rede, kürzer nach kurzen Sätzen.") {
+        VStack(alignment: .leading, spacing: 26) {
+            PillSection("Rhythmus & Hauptpausen", footer: "Die App plant Pausen an Satz- und Absatzgrenzen direkt in die Audiodaten — Mitlesen und Kapitelmarken bleiben exakt.") {
+                PillRow(title: "Natürlicher Sprechrhythmus", subtitle: "Pausen folgen dem Text: länger nach „…“, Fragen und langen Sätzen, kürzer nach kurzen Sätzen.") {
                     PillToggle(isOn: $store.settings.naturalPauseRhythm)
                 }
-                if store.settings.naturalPauseRhythm {
-                    PillRow(title: "Schwankung um den Zielwert", subtitle: "Jede Pause weicht bis zu so viel nach oben oder unten ab (zwischen Sätzen die Hälfte).") {
-                        PillStepper(value: $store.settings.pauseVariationMs, range: 0...2000, step: 50, suffix: "± ms")
-                    }
-                }
-                PillRow(title: "Menschliche Abweichung", subtitle: "Pausen schwanken leicht, damit es nicht maschinell klingt.") {
-                    PillStepper(value: $store.settings.pauseJitterPercent, range: 0...50, step: 5, suffix: "%")
-                }
-                PillRow(title: "Supertonic · Pause zwischen Segmenten", subtitle: "Supertonic spricht in festen Textstücken; diese Stille kommt dazwischen.") {
-                    PillSlider(value: $store.settings.supertonicPauseSeconds, range: 0...1, step: 0.05, format: "%.2f s")
-                }
+                pauseRow("Zwischen Sätzen", "0 = natürliche Pause der Engine (im natürlichen Rhythmus mind. 160 ms)", $store.settings.sentencePauseMs, 0...2000)
+                pauseRow("Nach Absätzen", nil, $store.settings.paragraphPauseMs, 0...2000)
             }
 
-            PillSection("Tempo je Engine") {
-                speedRow("Kokoro (EN, FR, ES, IT)", $store.settings.kokoroSpeed, 0.5...2.0)
-                speedRow("Kokoro Deutsch", $store.settings.kokoroGermanSpeed, 0.5...2.0)
-                speedRow("Kokoro Thorsten", $store.settings.kokoroThorstenSpeed, 0.5...2.0)
-                speedRow("Piper", $store.settings.piperSpeed, 0.5...2.0)
-                speedRow("Supertonic", $store.settings.supertonicSpeed, 0.7...2.0)
-                speedRow("Phonon", $store.settings.phononSpeed, 0.75...1.5)
-            }
-
-            PillSection("Ausdruck je Engine", footer: "Wie lebendig die Stimme spricht: ruhiger = gleichmäßiger und vorhersehbarer, lebendiger = mehr Betonung und Abwechslung, aber auch mehr Ausrutscher. Die Mitte ist die Empfehlung der Entwickler. Kokoro, Supertonic und die Systemstimmen haben keinen solchen Regler. Abweichend vom Standard spricht Phonon auch im Stromsparmodus über die CPU statt die Neural Engine.") {
+            PillSection("Ausdruck", footer: "Ruhiger = gleichmäßiger und vorhersehbarer, lebendiger = mehr Betonung. Die Mitte ist die Empfehlung der Entwickler.") {
                 ExpressionRow(engine: .phonon, value: $store.settings.phononTemperature,
                               range: ExpressionDefaults.temperatureRange, standard: ExpressionDefaults.temperature)
                 ExpressionRow(engine: .pocketTTS, value: $store.settings.pocketTemperature,
@@ -495,34 +1108,71 @@ private struct SpeechSettingsPane: View {
                 ), range: ExpressionDefaults.piperNoiseScaleRange, standard: ExpressionDefaults.piperNoiseScale)
             }
 
-            PillSection("Modelle je Engine", footer: "Englisch spricht Phonon wahlweise mit dem 40M-Modell (nur nicht-kommerziell, Hugging-Face-Anmeldung) oder dem 31M-Modell (Apache 2.0, ohne Anmeldung, rund 5 % schneller). Das gewählte Modell lädst du in der Stimmen-Galerie oder unter Engines & Downloads.") {
-                PillRow(title: "Phonon · Englisch-Modell") {
-                    SegmentedPills(selection: $store.settings.phononEnglish31m, options: [
-                        PillOption(value: false, label: "40M"),
-                        PillOption(value: true, label: "31M · Apache 2.0"),
-                    ], size: .small)
+            AdvancedSection(
+                "Erweitert · Pausen & Rhythmus",
+                subtitle: "Überschriften, Listen, Abbildungen, Kapitelanfang/-ende, Schwankung & Jitter",
+                systemImage: "text.word.spacing"
+            ) {
+                PillSection("Detail-Pausen") {
+                    pauseRow("Nach Überschriften", nil, $store.settings.headingPauseMs, 0...3000)
+                    pauseRow("Nach Listenpunkten", nil, $store.settings.listItemPauseMs, 0...2000)
+                    pauseRow("Nach Bildbeschreibungen", nil, $store.settings.figurePauseMs, 0...3000)
+                    pauseRow("Kapitelanfang (Vorlauf)", nil, $store.settings.chapterLeadInMs, 0...3000)
+                    pauseRow("Kapitelende (Auslauf)", nil, $store.settings.chapterTailMs, 0...5000)
+                    if store.settings.naturalPauseRhythm {
+                        PillRow(title: "Schwankung um den Zielwert", subtitle: "Jede Pause weicht bis zu so viel nach oben oder unten ab.") {
+                            PillStepper(value: $store.settings.pauseVariationMs, range: 0...2000, step: 50, suffix: "± ms")
+                        }
+                    }
+                    PillRow(title: "Menschliche Abweichung", subtitle: "Pausen schwanken leicht, damit es nicht maschinell klingt.") {
+                        PillStepper(value: $store.settings.pauseJitterPercent, range: 0...50, step: 5, suffix: "%")
+                    }
+                    PillRow(title: "Supertonic · Pause zwischen Segmenten", subtitle: "Für den MLX-Fallback-Pfad.") {
+                        PillSlider(value: $store.settings.supertonicPauseSeconds, range: 0...1, step: 0.05, format: "%.2f s")
+                    }
                 }
             }
 
-            PillSection("Qualität je Engine", footer: "Mehr Qualität kostet Rechenzeit. Die nötigen Modelle lädst du in der Stimmen-Galerie oder unter Engines & Downloads.") {
-                PillRow(title: "Phonon · Verfeinerungsschritte", subtitle: "Mehr Schritte klingen etwas feiner und kosten 15–30 % Tempo. Über 1 nutzt Phonon die Neural Engine nicht.") {
-                    SegmentedPills(selection: $store.settings.phononRefinementSteps, options: [
-                        PillOption(value: 1, label: "1"),
-                        PillOption(value: 2, label: "2"),
-                        PillOption(value: 4, label: "4"),
-                    ], size: .small)
+            AdvancedSection(
+                "Erweitert · Tempo & Engine-Feintuning",
+                subtitle: "Tempo je Engine, Phonon 40M/31M, Pocket 24 Schichten, Supertonic- & OmniVoice-Schritte",
+                systemImage: "dial.medium"
+            ) {
+                PillSection("Tempo je Engine") {
+                    speedRow("Kokoro (EN, FR, ES, IT)", $store.settings.kokoroSpeed, 0.5...2.0)
+                    speedRow("Kokoro Deutsch", $store.settings.kokoroGermanSpeed, 0.5...2.0)
+                    speedRow("Kokoro Thorsten", $store.settings.kokoroThorstenSpeed, 0.5...2.0)
+                    speedRow("Piper", $store.settings.piperSpeed, 0.5...2.0)
+                    speedRow("Supertonic", $store.settings.supertonicSpeed, 0.7...2.0)
+                    speedRow("Phonon", $store.settings.phononSpeed, 0.75...1.5)
                 }
-                PillRow(title: "Pocket TTS · Hohe Qualität (24 Schichten)", subtitle: "Natürlicher, aber etwa dreimal langsamer und 2,4 GB Arbeitsspeicher je Worker. Braucht das 24-Schichten-Modell der Sprache.") {
-                    PillToggle(isOn: $store.settings.pocketHighQuality)
-                }
-                PillRow(title: "Supertonic · Syntheseschritte", subtitle: "Mehr Schritte = sauberer, langsamer.") {
-                    PillStepper(value: $store.settings.supertonicSteps, range: 1...20)
-                }
-                PillRow(title: "Supertonic · Zeichen pro Segment") {
-                    PillStepper(value: $store.settings.supertonicChunkCharacters, range: 40...300, step: 10)
-                }
-                PillRow(title: "OmniVoice · Qualitätsstufen", subtitle: "Weniger Stufen = schneller, mehr = hochwertiger.") {
-                    PillStepper(value: $store.settings.omniVoiceSteps, range: 4...64, step: 4)
+
+                PillSection("Engine-Qualität & Modelle", footer: "Mehr Qualität kostet Rechenzeit. Nötige Modelle lädst du unter Engines & Downloads.") {
+                    PillRow(title: "Phonon · Englisch-Modell", subtitle: "40M (nicht-kommerziell, HF-Anmeldung) oder 31M (Apache 2.0, ohne Anmeldung).") {
+                        SegmentedPills(selection: $store.settings.phononEnglish31m, options: [
+                            PillOption(value: false, label: "40M"),
+                            PillOption(value: true, label: "31M · Apache 2.0"),
+                        ], size: .small)
+                    }
+                    PillRow(title: "Phonon · Verfeinerungsschritte", subtitle: "Mehr Schritte klingen etwas feiner (15–30 % langsamer; über 1 ohne Neural Engine).") {
+                        SegmentedPills(selection: $store.settings.phononRefinementSteps, options: [
+                            PillOption(value: 1, label: "1"),
+                            PillOption(value: 2, label: "2"),
+                            PillOption(value: 4, label: "4"),
+                        ], size: .small)
+                    }
+                    PillRow(title: "Pocket TTS · Hohe Qualität (24 Schichten)", subtitle: "Natürlicher, ~3× langsamer, 2,4 GB RAM je Worker.") {
+                        PillToggle(isOn: $store.settings.pocketHighQuality)
+                    }
+                    PillRow(title: "Supertonic · Syntheseschritte", subtitle: "Mehr Schritte = sauberer, langsamer.") {
+                        PillStepper(value: $store.settings.supertonicSteps, range: 1...20)
+                    }
+                    PillRow(title: "Supertonic · Zeichen pro Segment") {
+                        PillStepper(value: $store.settings.supertonicChunkCharacters, range: 40...300, step: 10)
+                    }
+                    PillRow(title: "OmniVoice · Qualitätsstufen", subtitle: "Weniger Stufen = schneller, mehr = hochwertiger.") {
+                        PillStepper(value: $store.settings.omniVoiceSteps, range: 4...64, step: 4)
+                    }
                 }
             }
         }
@@ -549,62 +1199,68 @@ private struct OutputSettingsPane: View {
 
     var body: some View {
         @Bindable var store = settingsStore
-        VStack(alignment: .leading, spacing: 30) {
-            PillSection("Format") {
-                PillRow(title: "Standardformat", subtitle: "M4B ist ein Hörbuch mit Kapitelmarken in einer Datei.") {
+        VStack(alignment: .leading, spacing: 26) {
+            PillSection("Ausgabe & Klang") {
+                PillRow(title: "Standardformat", subtitle: "M4B ist ein Hörbuch mit Kapitelmarken in einer kompakten Datei.") {
                     PillPicker(selection: $store.settings.defaultOutputFormat,
                                options: OutputFormat.allCases.map { PillOption(value: $0, label: $0.displayName) })
                 }
-                PillRow(title: "AAC-Bitrate", subtitle: "Für M4B/M4A. Sprache in Mono braucht selten mehr als 128 kbit/s.") {
-                    PillStepper(value: $store.settings.aacBitrateKbps, range: 64...320, step: 16, suffix: "kbit/s")
-                }
-                PillRow(title: "MP3-Qualität", subtitle: "0 = höchste Qualität, 9 = kleinste Dateien.") {
-                    PillStepper(value: $store.settings.mp3Quality, range: 0...9)
-                }
-            }
-
-            PillSection("Aufbereitung", footer: "Entfernt Klicks, rauscht leicht ab und hebt die Präsenz über 5 kHz um 2 dB an. Hilft vor allem Phonon, das etwas dumpf klingt. Kostet rund 3 Sekunden Rechenzeit pro 10 Minuten Audio.") {
-                PillRow(title: "Klang aufbereiten") {
-                    PillToggle(isOn: $store.settings.audioEnhancementEnabled)
-                }
-            }
-
-            PillSection("Lautheit") {
-                PillRow(title: "Lautheit normalisieren", subtitle: "Gleich laute Kapitel, keine Sprünge zwischen Stimmen.") {
-                    PillToggle(isOn: $store.settings.loudnessNormalizationEnabled)
-                }
-                if settingsStore.settings.loudnessNormalizationEnabled {
-                    PillRow(title: "Verfahren", subtitle: settingsStore.settings.loudnessMode == .calm
-                            ? "Ein fester Pegel pro Kapitel, nur Spitzen werden sanft begrenzt. Die Stimme bleibt, wie die Engine sie erzeugt."
-                            : "Regelt die Lautstärke laufend nach (EBU R128, wie vor 4.4). Gleichmäßiger, kann aber dumpfer klingen.") {
-                        SegmentedPills(selection: $store.settings.loudnessMode,
-                                       options: LoudnessMode.allCases.map { PillOption(value: $0, label: $0.displayName) }, size: .small)
-                    }
-                    PillRow(title: "Ziel-Lautheit") {
-                        PillSlider(value: $store.settings.loudnessTargetLUFS, range: -30 ... -10, step: 0.5, format: "%.1f LUFS")
-                    }
-                    PillRow(title: "True Peak") {
-                        PillSlider(value: $store.settings.loudnessTruePeakDB, range: -6 ... 0, step: 0.5, format: "%.1f dB")
-                    }
-                    if settingsStore.settings.loudnessMode == .dynamic {
-                        PillRow(title: "Loudness Range") {
-                            PillSlider(value: $store.settings.loudnessRangeLU, range: 1...20, step: 0.5, format: "%.1f LU")
-                        }
-                    }
-                }
-            }
-
-            PillSection("Ablage") {
                 PillRow(title: "Zielordner", subtitle: settingsStore.settings.outputBaseFolderPath.isEmpty ? "Standard: ~/Documents/Audiobooks" : settingsStore.settings.outputBaseFolderPath) {
                     Button("Wählen …") { showFolderPicker = true }
                         .buttonStyle(.flowSecondary)
                 }
-                PillRow(title: "Unterordner") {
-                    PillPicker(selection: $store.settings.outputFolderTemplate,
-                               options: OutputFolderTemplate.allCases.map { PillOption(value: $0, label: $0.displayName) })
+                PillRow(title: "Lautheit normalisieren", subtitle: "Gleich laute Kapitel, keine Sprünge zwischen Stimmen.") {
+                    PillToggle(isOn: $store.settings.loudnessNormalizationEnabled)
                 }
-                PillRow(title: "Kapitel-Audio behalten", subtitle: "Sonst wird es nach geprüfter Verpackung gelöscht (spart Platz).") {
-                    PillToggle(isOn: $store.settings.keepChapterAudioAfterPackaging)
+                PillRow(title: "Klang aufbereiten", subtitle: "Entfernt Klicks, Subbass-Rumpeln und glättet scharfe Zischlaute.") {
+                    PillToggle(isOn: $store.settings.audioEnhancementEnabled)
+                }
+            }
+
+            AdvancedSection(
+                "Erweitert · Audio & Ablage",
+                subtitle: "Bitrate, MP3-Qualität, LUFS/True Peak, Ordner-Vorlage & Kapitel-Audio",
+                systemImage: "waveform"
+            ) {
+                PillSection("Qualität & Kompression") {
+                    PillRow(title: "AAC-Bitrate", subtitle: "Für M4B/M4A. Sprache in Mono braucht selten mehr als 128 kbit/s.") {
+                        PillStepper(value: $store.settings.aacBitrateKbps, range: 64...320, step: 16, suffix: "kbit/s")
+                    }
+                    PillRow(title: "MP3-Qualität", subtitle: "0 = höchste Qualität, 9 = kleinste Dateien.") {
+                        PillStepper(value: $store.settings.mp3Quality, range: 0...9)
+                    }
+                }
+
+                if settingsStore.settings.loudnessNormalizationEnabled {
+                    PillSection("Lautheits-Details") {
+                        PillRow(title: "Verfahren", subtitle: settingsStore.settings.loudnessMode == .calm
+                                ? "Ein fester Pegel pro Kapitel, nur Spitzen werden sanft begrenzt."
+                                : "Regelt die Lautstärke laufend nach (EBU R128).") {
+                            SegmentedPills(selection: $store.settings.loudnessMode,
+                                           options: LoudnessMode.allCases.map { PillOption(value: $0, label: $0.displayName) }, size: .small)
+                        }
+                        PillRow(title: "Ziel-Lautheit") {
+                            PillSlider(value: $store.settings.loudnessTargetLUFS, range: -30 ... -10, step: 0.5, format: "%.1f LUFS")
+                        }
+                        PillRow(title: "True Peak") {
+                            PillSlider(value: $store.settings.loudnessTruePeakDB, range: -6 ... 0, step: 0.5, format: "%.1f dB")
+                        }
+                        if settingsStore.settings.loudnessMode == .dynamic {
+                            PillRow(title: "Loudness Range") {
+                                PillSlider(value: $store.settings.loudnessRangeLU, range: 1...20, step: 0.5, format: "%.1f LU")
+                            }
+                        }
+                    }
+                }
+
+                PillSection("Ablage") {
+                    PillRow(title: "Unterordner") {
+                        PillPicker(selection: $store.settings.outputFolderTemplate,
+                                   options: OutputFolderTemplate.allCases.map { PillOption(value: $0, label: $0.displayName) })
+                    }
+                    PillRow(title: "Kapitel-Audio behalten", subtitle: "Standard aus: Zwischen-Audios werden nach geprüfter Verpackung gelöscht (spart Speicher & SSD).") {
+                        PillToggle(isOn: $store.settings.keepChapterAudioAfterPackaging)
+                    }
                 }
             }
         }
@@ -623,54 +1279,63 @@ private struct TextSettingsPane: View {
 
     var body: some View {
         @Bindable var store = settingsStore
-        VStack(alignment: .leading, spacing: 30) {
-            PillSection("Bereinigung") {
+        VStack(alignment: .leading, spacing: 26) {
+            PillSection("Hauptoptionen") {
+                PillRow(title: "Standard-Dokumenttyp", subtitle: settingsStore.settings.defaultDocumentType.explanation) {
+                    SegmentedPills(selection: $store.settings.defaultDocumentType,
+                                   options: DocumentType.allCases.map { PillOption(value: $0, label: $0.displayName, systemImage: $0.systemImage) })
+                }
                 PillRow(title: "Kopf- und Fußzeilen entfernen", subtitle: "Wiederkehrende Seitentitel und Seitenzahlen.") {
                     PillToggle(isOn: $store.settings.stripRecurringHeadersFooters)
                 }
                 PillRow(title: "Fußnoten einbeziehen") {
                     PillToggle(isOn: $store.settings.includeFootnotes)
                 }
-                PillRow(title: "Literaturverzeichnis & Danksagungen auslassen") {
-                    PillToggle(isOn: $store.settings.excludeBackMatterSections)
-                }
-                PillRow(title: "Kästen (Merke, Klinischer Fall …)") {
-                    SegmentedPills(selection: $store.settings.boxLabelHandling, options: [
-                        PillOption(value: BoxLabelHandling.remove, label: "Entfernen"),
-                        PillOption(value: BoxLabelHandling.keep, label: "Behalten"),
-                        PillOption(value: BoxLabelHandling.spoken, label: "Vorlesen"),
-                    ])
-                }
-                PillRow(title: "Nummern vor Überschriften vorlesen", subtitle: "„2.3 Diagnostik“ statt „Diagnostik“.") {
-                    PillToggle(isOn: $store.settings.speakHeadingNumbers)
-                }
-            }
-
-            PillSection("Kapitel") {
-                PillRow(title: "Standard-Dokumenttyp", subtitle: settingsStore.settings.defaultDocumentType.explanation) {
-                    SegmentedPills(selection: $store.settings.defaultDocumentType,
-                                   options: DocumentType.allCases.map { PillOption(value: $0, label: $0.displayName, systemImage: $0.systemImage) })
-                }
-                PillRow(title: "Mindestgröße pro Kapitel", subtitle: "Kürzere Abschnitte werden mit dem vorherigen zusammengeführt (Typ „Allgemein“).") {
-                    PillStepper(value: $store.settings.minimumChapterCharacters, range: 0...5000, step: 100, suffix: "Zeichen")
-                }
-                PillRow(title: "Ziel-Kapitelgröße", subtitle: "Richtwert beim Bündeln zu Hörbuch-Tracks.") {
-                    PillStepper(value: $store.settings.targetChapterCharacters, range: 2000...60000, step: 1000, suffix: "Zeichen")
-                }
                 PillRow(title: "Ohne Inhaltsverzeichnis automatisch teilen", subtitle: "Teilt an Absatzgrenzen in etwa gleich große Kapitel.") {
                     PillToggle(isOn: $store.settings.autoSplitEnabled)
                 }
-                if settingsStore.settings.autoSplitEnabled {
-                    PillRow(title: "Zielgröße beim Teilen") {
-                        PillStepper(value: $store.settings.autoSplitTargetCharacters, range: 3000...60000, step: 1000, suffix: "Zeichen")
-                    }
-                }
             }
 
-            PillSection("Feinabstimmung je Dokumenttyp") {
-                tuningRow("Buch", $store.settings.bookTuning)
-                tuningRow("Paper", $store.settings.paperTuning)
-                tuningRow("Report", $store.settings.reportTuning)
+            AdvancedSection(
+                "Erweitert · Bereinigung & Kapitelgrößen",
+                subtitle: "Literaturverzeichnis, Kästen, Überschriften-Nummern & Dokumenttyp-Feinabstimmung",
+                systemImage: "doc.text.magnifyingglass"
+            ) {
+                PillSection("Weitere Bereinigung") {
+                    PillRow(title: "Literaturverzeichnis & Danksagungen auslassen") {
+                        PillToggle(isOn: $store.settings.excludeBackMatterSections)
+                    }
+                    PillRow(title: "Kästen (Merke, Klinischer Fall …)") {
+                        SegmentedPills(selection: $store.settings.boxLabelHandling, options: [
+                            PillOption(value: BoxLabelHandling.remove, label: "Entfernen"),
+                            PillOption(value: BoxLabelHandling.keep, label: "Behalten"),
+                            PillOption(value: BoxLabelHandling.spoken, label: "Vorlesen"),
+                        ])
+                    }
+                    PillRow(title: "Nummern vor Überschriften vorlesen", subtitle: "„2.3 Diagnostik“ statt „Diagnostik“.") {
+                        PillToggle(isOn: $store.settings.speakHeadingNumbers)
+                    }
+                }
+
+                PillSection("Kapitelgrößen") {
+                    PillRow(title: "Mindestgröße pro Kapitel", subtitle: "Kürzere Abschnitte werden mit dem vorherigen zusammengeführt (Typ „Allgemein“).") {
+                        PillStepper(value: $store.settings.minimumChapterCharacters, range: 0...5000, step: 100, suffix: "Zeichen")
+                    }
+                    PillRow(title: "Ziel-Kapitelgröße", subtitle: "Richtwert beim Bündeln zu Hörbuch-Tracks.") {
+                        PillStepper(value: $store.settings.targetChapterCharacters, range: 2000...60000, step: 1000, suffix: "Zeichen")
+                    }
+                    if settingsStore.settings.autoSplitEnabled {
+                        PillRow(title: "Zielgröße beim Teilen") {
+                            PillStepper(value: $store.settings.autoSplitTargetCharacters, range: 3000...60000, step: 1000, suffix: "Zeichen")
+                        }
+                    }
+                }
+
+                PillSection("Feinabstimmung je Dokumenttyp") {
+                    tuningRow("Buch", $store.settings.bookTuning)
+                    tuningRow("Paper", $store.settings.paperTuning)
+                    tuningRow("Report", $store.settings.reportTuning)
+                }
             }
         }
     }
@@ -697,35 +1362,8 @@ private struct TextSettingsPane: View {
 // MARK: - AI
 
 private struct AISettingsPane: View {
-    @Environment(SettingsStore.self) private var settingsStore
-
     var body: some View {
-        @Bindable var store = settingsStore
-        VStack(alignment: .leading, spacing: 30) {
-            LLMSettingsTabView()
-
-            PillSection("KI-Gliederung & Zusammenfassung") {
-                PillRow(title: "Mindestlänge KI-Kapitel") {
-                    PillStepper(value: $store.settings.minAIChapterCharacters, range: 0...12000, step: 100, suffix: "Zeichen")
-                }
-                PillRow(title: "Maximale KI-Kapitellänge", subtitle: "0 = aus") {
-                    PillStepper(value: $store.settings.aiChapterMaxCharacters, range: 0...60000, step: 1000, suffix: "Zeichen")
-                }
-                PillRow(title: "Übergangskontext zwischen Aufrufen", subtitle: "Gibt dem Modell das Ende des vorherigen Abschnitts mit.") {
-                    PillToggle(isOn: $store.settings.aiChapterContinuityEnabled)
-                }
-                PillRow(title: "Zusammenfassungs-Budget (Allgemein)", subtitle: "Zeichen pro Aufruf.") {
-                    PillStepper(value: $store.settings.summarizationChunkCharacterBudget, range: 10000...150000, step: 5000)
-                }
-                PillRow(title: "Toleranz beim Bündeln") {
-                    PillSlider(value: $store.settings.summarizationBatchTolerance, range: 0...0.5, step: 0.01, format: "%.2f")
-                }
-            }
-
-            PillSection("Vorlagen") {
-                PromptsSettingsTabView()
-            }
-        }
+        LLMSettingsTabView()
     }
 }
 
@@ -738,8 +1376,8 @@ private struct PerformanceSettingsPane: View {
 
     var body: some View {
         @Bindable var store = settingsStore
-        VStack(alignment: .leading, spacing: 30) {
-            PillSection("Energie", footer: "Netzteil und Batterie getrennt. Maximal nutzt alle Worker und die schnellen Kerne; Stromsparend rendert mit einem Worker auf den Effizienzkernen, hält weniger Speicher und lässt Szenen ruhen. Der macOS-Stromsparmodus schaltet immer auf Stromsparend.") {
+        VStack(alignment: .leading, spacing: 26) {
+            PillSection("Energie", footer: "Netzteil und Batterie getrennt. Maximal nutzt alle Worker und die schnellen Kerne; Stromsparend rendert mit einem Worker auf den Effizienzkernen. Der macOS-Stromsparmodus schaltet immer auf Stromsparend.") {
                 PillRow(title: "Am Netzteil", subtitle: store.settings.powerModeOnAdapter.summary) {
                     SegmentedPills(selection: $store.settings.powerModeOnAdapter,
                                    options: PowerMode.allCases.map { PillOption(value: $0, label: $0.displayName) }, size: .small)
@@ -754,35 +1392,12 @@ private struct PerformanceSettingsPane: View {
                 }
             }
 
-            PillSection("Parallelität", footer: "Wie viele Kapitel je Engine gleichzeitig gesprochen werden. Startwerte aus Messungen auf Apple Silicon; der Energiemodus begrenzt sie (Ausgewogen halbiert, Stromsparend = 1). KI- und Bildanfragen laufen unabhängig davon parallel.") {
-                let mode = PowerMonitor.shared.mode(for: store.settings)
-                ForEach(TTSEngineID.allCases.filter { $0.maxWorkers > 1 }) { engine in
-                    PillRow(title: engine.shortName, subtitle: String(format: L("wirksam: %d (%@)"), mode.ttsWorkers(userSetting: store.settings.ttsWorkers(for: engine)), mode.displayName)) {
-                        PillStepper(value: Binding(
-                            get: { store.settings.ttsWorkers(for: engine) },
-                            set: { store.settings.ttsWorkersByEngine[engine.rawValue] = $0 }
-                        ), range: 1...engine.maxWorkers)
-                    }
-                }
-                PillRow(title: "KI-Anfragen", subtitle: store.settings.llmProvider == .omlx
-                        ? L("Zusammenfassung und Gliederung (oMLX bündelt parallele Anfragen).")
-                        : L("Zusammenfassung und Gliederung (LM Studio arbeitet sie nacheinander ab).")) {
-                    PillStepper(value: Binding(
-                        get: { store.settings.llmProvider == .omlx ? store.settings.omlxParallelRequests : store.settings.lmStudioParallelRequests },
-                        set: { if store.settings.llmProvider == .omlx { store.settings.omlxParallelRequests = $0 } else { store.settings.lmStudioParallelRequests = $0 } }
-                    ), range: 1...8)
-                }
-                PillRow(title: "Bildbeschreibungen", subtitle: "Gleichzeitige Anfragen an das Vision-Modell.") {
-                    PillStepper(value: $store.settings.visionParallelRequests, range: 1...8)
-                }
-            }
-
-            PillSection("Speicher-Schutz & RAM-Watchdog", footer: "Überwacht den Arbeitsspeicher während der Audio-Synthese (inklusive aller Hintergrund-Worker), um macOS vor Überlastung zu schützen.") {
+            PillSection("Speicher-Schutz & RAM-Watchdog", footer: "Überwacht den Arbeitsspeicher während der Audio-Synthese, um macOS vor Überlastung zu schützen.") {
                 PillRow(title: "RAM-Watchdog aktiv", subtitle: "Pausiert die Synthese kontrolliert, falls der Speicherverbrauch das Limit überschreitet.") {
                     PillToggle(isOn: $store.settings.ramWatchdogEnabled)
                 }
                 if store.settings.ramWatchdogEnabled {
-                    PillRow(title: "Modus", subtitle: store.settings.ramWatchdogAuto ? "Passt das Limit automatisch an die gewählte Engine und Worker-Anzahl an (z. B. OmniVoice ~4,1 GB pro Worker)." : "Festes manuelles Limit für alle Engines.") {
+                    PillRow(title: "Modus", subtitle: store.settings.ramWatchdogAuto ? "Passt das Limit automatisch an Engine und Worker-Anzahl an." : "Festes manuelles Limit für alle Engines.") {
                         SegmentedPills(
                             selection: $store.settings.ramWatchdogAuto,
                             options: [
@@ -793,7 +1408,7 @@ private struct PerformanceSettingsPane: View {
                         )
                     }
                     if !store.settings.ramWatchdogAuto {
-                        PillRow(title: "Manuelles RAM-Limit", subtitle: "\(Int(store.settings.ramWatchdogManualLimitGB)) GB Höchstgrenze für den gesamten Syntheseprozess.") {
+                        PillRow(title: "Manuelles RAM-Limit", subtitle: String(format: L("%d GB Höchstgrenze für den gesamten Syntheseprozess."), Int(store.settings.ramWatchdogManualLimitGB))) {
                             PillStepper(
                                 value: Binding(
                                     get: { Int(store.settings.ramWatchdogManualLimitGB) },
@@ -805,12 +1420,52 @@ private struct PerformanceSettingsPane: View {
                         }
                     } else {
                         let currentEngine = store.settings.ttsEngine
-                        let workers = store.settings.ttsParallelWorkers
+                        let workers = store.settings.ttsWorkers(for: currentEngine)
                         let autoLimit = store.settings.autoRAMLimitGB(for: currentEngine, workers: workers)
-                        PillRow(title: "Aktives Auto-Limit", subtitle: "\(currentEngine.shortName) mit \(workers) \(workers == 1 ? "Worker" : "Workern")") {
+                        let workerDetail = String(format: workers == 1 ? L("%@ mit %d Worker") : L("%@ mit %d Workern"), currentEngine.shortName, workers)
+                        PillRow(title: "Aktives Auto-Limit", subtitle: workerDetail) {
                             Text(verbatim: "\(String(format: "%.1f", autoLimit)) GB")
                                 .flowFont(.callout, weight: .semibold)
                         }
+                    }
+                }
+            }
+
+            AdvancedSection(
+                "Erweitert · Parallelität je Engine & KI",
+                subtitle: "Anzahl gleichzeitiger Worker pro Sprach-Engine, KI- und Bildanfragen",
+                systemImage: "cpu"
+            ) {
+                PillSection("Parallelität", footer: "Startwerte aus Messungen auf Apple Silicon; der Energiemodus begrenzt sie (Ausgewogen halbiert, Stromsparend = 1).") {
+                    let mode = PowerMonitor.shared.mode(for: store.settings)
+                    ForEach(TTSEngineID.allCases.filter { $0.maxWorkers > 1 }) { engine in
+                        PillRow(title: engine.shortName, subtitle: String(format: L("wirksam: %d (%@)"), mode.ttsWorkers(userSetting: store.settings.ttsWorkers(for: engine)), mode.displayName)) {
+                            PillStepper(value: Binding(
+                                get: { store.settings.ttsWorkers(for: engine) },
+                                set: { store.settings.ttsWorkersByEngine[engine.rawValue] = $0 }
+                            ), range: 1...engine.maxWorkers)
+                        }
+                    }
+                    PillRow(title: "KI-Anfragen", subtitle: {
+                        switch store.settings.llmProvider {
+                        case .omlx: return L("Zusammenfassung und Gliederung (oMLX bündelt parallele Anfragen).")
+                        case .lmStudio: return L("Zusammenfassung und Gliederung (LM Studio arbeitet sie nacheinander ab).")
+                        case .custom: return L("Zusammenfassung und Gliederung (eigener OpenAI-kompatibler Endpunkt).")
+                        }
+                    }()) {
+                        PillStepper(value: Binding(
+                            get: { store.settings.activeParallelRequests },
+                            set: {
+                                switch store.settings.llmProvider {
+                                case .omlx: store.settings.omlxParallelRequests = $0
+                                case .lmStudio: store.settings.lmStudioParallelRequests = $0
+                                case .custom: store.settings.customLLMParallelRequests = $0
+                                }
+                            }
+                        ), range: 1...8)
+                    }
+                    PillRow(title: "Bildbeschreibungen", subtitle: "Gleichzeitige Anfragen an das Vision-Modell.") {
+                        PillStepper(value: $store.settings.visionParallelRequests, range: 1...8)
                     }
                 }
             }
@@ -824,27 +1479,33 @@ private struct EnginesSettingsPane: View {
     @Environment(SettingsStore.self) private var settingsStore
 
     var body: some View {
-        @Bindable var store = settingsStore
-        VStack(alignment: .leading, spacing: 30) {
-            PillSection("Installiert", footer: "Jede Engine mit Version und belegtem Platz; aufgeklappt jeder Bestandteil zum Laden oder Entfernen. Stimmen hörst du am besten in der Stimmen-Galerie an und installierst sie dort. Phonon auf der Neural Engine: Im Energiemodus „Stromsparend“ spricht Phonon über die Neural Engine — kaum langsamer, viel sparsamer; je Sprache einmal vorbereiten (~200 MB).") {
+        VStack(alignment: .leading, spacing: 26) {
+            PillSection("Installiert", footer: "Jede Engine mit Version, Lizenz und belegtem Platz; aufgeklappt mit Backend (M1–M5) und Bestandteilen zum Laden oder Entfernen.") {
                 EngineInventoryList()
             }
 
-            PillSection("Hugging Face", footer: "Phonon und Pocket TTS sind geschützte Modelle: einmal anmelden und je Modell den Nutzungsbedingungen zustimmen.") {
-                HuggingFaceAccountCard()
-            }
-
-            PillSection("macOS-Systemstimmen", footer: "Schnell, ohne Download in der App, mittlere Qualität. Bessere Stimmen (z. B. „Anna (Premium)“) lädst du in den Systemeinstellungen unter Bedienungshilfen → Gesprochene Inhalte → Systemstimme → Stimmen verwalten; nach einem Neustart der App erscheinen sie hier.") {
-                PillRow(title: "Installiert", subtitle: AppleSpeechEngine.installedVoices().prefix(4).map { AppleSpeechEngine.label(for: $0) }.joined(separator: " · ")) {
-                    Text(verbatim: "\(AppleSpeechEngine.installedVoices().count)").flowFont(.callout, weight: .semibold)
+            AdvancedSection(
+                "Hugging Face & macOS-Systemstimmen",
+                subtitle: "Konto für geschützte Modelle (Phonon, Pocket TTS) & Apple-Premium-Stimmen",
+                systemImage: "person.crop.circle",
+                badge: HuggingFaceAccount.hasToken ? L("HF angemeldet") : nil
+            ) {
+                PillSection("Hugging Face", footer: "Phonon und Pocket TTS sind geschützte Modelle: einmal anmelden und je Modell den Nutzungsbedingungen zustimmen.") {
+                    HuggingFaceAccountCard()
                 }
-                PillRow(title: "Premium-Stimmen laden") {
-                    Button("Systemeinstellungen öffnen") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent") {
-                            NSWorkspace.shared.open(url)
-                        }
+
+                PillSection("macOS-Systemstimmen", footer: "Schnell, ohne Download in der App. Premium-Stimmen lädst du in den macOS-Systemeinstellungen.") {
+                    PillRow(title: "Installiert", subtitle: AppleSpeechEngine.installedVoices().prefix(4).map { AppleSpeechEngine.label(for: $0) }.joined(separator: " · ")) {
+                        Text(verbatim: "\(AppleSpeechEngine.installedVoices().count)").flowFont(.callout, weight: .semibold)
                     }
-                    .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
+                    PillRow(title: "Premium-Stimmen laden") {
+                        Button("Systemeinstellungen öffnen") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
+                    }
                 }
             }
         }
@@ -864,6 +1525,12 @@ extension TTSEngineID {
         case .appleSystem: return L("macOS-Systemstimmen")
         case .phonon: return L("Phonon")
         case .pocketTTS: return L("Pocket TTS")
+        case .zonos3: return L("ZONOS3-Mini")
+        case .ming3: return L("Ming-3.0")
+        case .voxCPM2: return L("VoxCPM2")
+        case .reverb: return L("Reverb")
+        case .kitten: return L("Kitten TTS")
+        case .kikiri: return L("kikiri-de")
         }
     }
 }
@@ -877,16 +1544,8 @@ struct AppearanceSettingsSection: View {
 
     var body: some View {
         @Bindable var store = settingsStore
-        VStack(alignment: .leading, spacing: 30) {
-            PillSection("Vorschau") {
-                AppearancePreview()
-            }
-
-            PillSection("Sprache") {
-                LanguageRow()
-            }
-
-            PillSection("Darstellung") {
+        VStack(alignment: .leading, spacing: 26) {
+            PillSection("Darstellung & Sprache") {
                 PillRow(title: "Erscheinungsbild", subtitle: "„System“ folgt der Einstellung deines Macs.") {
                     SegmentedPills(selection: $store.settings.appearanceMode, options: [
                         PillOption(value: AppearanceMode.system, label: "System", systemImage: "circle.lefthalf.filled"),
@@ -899,6 +1558,14 @@ struct AppearanceSettingsSection: View {
                                    options: TextSizeStep.allCases.map { PillOption(value: $0, label: $0.displayName) },
                                    size: .small)
                 }
+                LanguageRow()
+                PillRow(title: "Übergänge & Ambiente", subtitle: "Farben fließen ineinander, Seiten blättern organisch um.") {
+                    SegmentedPills(selection: $store.settings.motionMode, options: [
+                        PillOption(value: MotionMode.system, label: "Fließend", shortLabel: "Fließend"),
+                        PillOption(value: MotionMode.reduced, label: "Reduziert"),
+                        PillOption(value: MotionMode.off, label: "Aus"),
+                    ])
+                }
             }
 
             PillSection("Akzentfarbe", footer: "Für Auswahl, Schalter, Fortschritt, Wiedergabe und den Farbverlauf hinter den Fenstern.") {
@@ -908,55 +1575,60 @@ struct AppearanceSettingsSection: View {
                     .flowSurface(cornerRadius: Theme.Radius.card)
             }
 
-            PillSection("Flächen") {
-                PillRow(title: "Glas", subtitle: SurfaceLevel(intensity: settingsStore.settings.glassIntensity).explanation) {
-                    SegmentedPills(selection: Binding(
-                        get: { SurfaceLevel(intensity: settingsStore.settings.glassIntensity) },
-                        set: { settingsStore.settings.glassIntensity = $0.intensity }
-                    ), options: SurfaceLevel.allCases.map { PillOption(value: $0, label: $0.displayName) })
+            AdvancedSection(
+                "Erweitert · Flächen & Vorschau",
+                subtitle: "Glas-Intensität, Hintergrund-Verlauf, Bibliothek-Gruppierung & Vorschau",
+                systemImage: "square.on.square"
+            ) {
+                PillSection("Flächen") {
+                    PillRow(title: "Glas", subtitle: SurfaceLevel(intensity: settingsStore.settings.glassIntensity).explanation) {
+                        SegmentedPills(selection: Binding(
+                            get: { SurfaceLevel(intensity: settingsStore.settings.glassIntensity) },
+                            set: { settingsStore.settings.glassIntensity = $0.intensity }
+                        ), options: SurfaceLevel.allCases.map { PillOption(value: $0, label: $0.displayName) })
+                    }
+                    PillRow(title: "Farbverlauf", subtitle: "Die weichen Farben hinter den Fenstern.") {
+                        SegmentedPills(selection: $store.settings.flowBackgroundEnabled, options: [
+                            PillOption(value: true, label: "An"),
+                            PillOption(value: false, label: "Aus"),
+                        ])
+                    }
+                    PillRow(title: "Bibliothek gruppieren nach", subtitle: "Gruppierung der Bücher in der Seitenleiste.") {
+                        PillPicker(selection: $store.settings.sidebarGrouping,
+                                   options: SidebarGrouping.allCases.map { PillOption(value: $0, label: $0.displayName) })
+                    }
                 }
-                PillRow(title: "Farbverlauf", subtitle: "Die weichen Farben hinter den Fenstern.") {
-                    SegmentedPills(selection: $store.settings.flowBackgroundEnabled, options: [
-                        PillOption(value: true, label: "An"),
-                        PillOption(value: false, label: "Aus"),
-                    ])
-                }
-                PillRow(title: "Bibliothek gruppieren nach", subtitle: "Gruppierung der Bücher in der Seitenleiste.") {
-                    PillPicker(selection: $store.settings.sidebarGrouping,
-                               options: SidebarGrouping.allCases.map { PillOption(value: $0, label: $0.displayName) })
+                PillSection("Vorschau") {
+                    AppearancePreview()
                 }
             }
 
-            PillSection("Bewegung") {
-                PillRow(title: "Übergänge & Ambiente", subtitle: "Farben fließen ineinander, Seiten blättern um. „Reduziert“ hält alles still.") {
-                    SegmentedPills(selection: $store.settings.motionMode, options: [
-                        PillOption(value: MotionMode.system, label: "Fließend", shortLabel: "Fließend"),
-                        PillOption(value: MotionMode.reduced, label: "Reduziert"),
-                        PillOption(value: MotionMode.off, label: "Aus"),
-                    ])
+            AdvancedSection(
+                "Spaß & Easter Eggs",
+                subtitle: "Soundeffekte, Eulenpost, Lade-Sprüche, Sehr langer Hund, Pixel-Modus & Erfolge",
+                systemImage: "sparkles"
+            ) {
+                PillSection("Extras", footer: "Kleine Extras mit Anspielungen auf Spiele, Filme und Bücher — der Konami-Code führt übrigens auch zum Pixel-Modus.") {
+                    PillRow(title: "Soundeffekte", subtitle: "Kurze 8-Bit-Töne: fertiges Hörbuch, Eulenpost, Erfolge, Streicheln.") {
+                        PillToggle(isOn: $store.settings.soundEffectsEnabled)
+                    }
+                    PillRow(title: "Eulenpost", subtitle: "Eine Eule bringt die Nachricht, wenn ein Hörbuch fertig ist.") {
+                        PillToggle(isOn: $store.settings.owlPostEnabled)
+                    }
+                    PillRow(title: "Lade-Sprüche", subtitle: "Etwas zu lesen, während die Werkstatt arbeitet.") {
+                        PillToggle(isOn: $store.settings.loadingQuipsEnabled)
+                    }
+                    PillRow(title: "Sehr langer Hund", subtitle: "Passt die Kapitelleiste nicht mehr ins Fenster, wird sie zum Hals eines Hundes.") {
+                        PillToggle(isOn: $store.settings.lesserDogEnabled)
+                    }
+                    PillRow(title: "Pixel-Modus", subtitle: "Die ganze App im Look von 1998. Mit Sicherheitsabfrage. Mehreren.") {
+                        PillToggle(isOn: Binding(
+                            get: { store.settings.pixelMode },
+                            set: { on in if on { fun?.requestPixelMode() } else { store.settings.pixelMode = false } }
+                        ))
+                    }
+                    AchievementsGrid(unlocked: store.settings.unlockedAchievements, dogPets: store.settings.dogPets)
                 }
-            }
-
-            PillSection("Spaß & Easter Eggs", footer: "Kleine Extras mit Anspielungen auf Spiele, Filme und Bücher — alles eigene Sounds und Pixelbilder. Der Pixel-Modus will gut überlegt sein; der Konami-Code führt übrigens auch dorthin.") {
-                PillRow(title: "Soundeffekte", subtitle: "Kurze 8-Bit-Töne: fertiges Hörbuch, Eulenpost, Erfolge, Streicheln.") {
-                    PillToggle(isOn: $store.settings.soundEffectsEnabled)
-                }
-                PillRow(title: "Eulenpost", subtitle: "Eine Eule bringt die Nachricht, wenn ein Hörbuch fertig ist.") {
-                    PillToggle(isOn: $store.settings.owlPostEnabled)
-                }
-                PillRow(title: "Lade-Sprüche", subtitle: "Etwas zu lesen, während die Werkstatt arbeitet.") {
-                    PillToggle(isOn: $store.settings.loadingQuipsEnabled)
-                }
-                PillRow(title: "Sehr langer Hund", subtitle: "Passt die Kapitelleiste nicht mehr ins Fenster, wird sie zum Hals eines Hundes.") {
-                    PillToggle(isOn: $store.settings.lesserDogEnabled)
-                }
-                PillRow(title: "Pixel-Modus", subtitle: "Die ganze App im Look von 1998. Mit Sicherheitsabfrage. Mehreren.") {
-                    PillToggle(isOn: Binding(
-                        get: { store.settings.pixelMode },
-                        set: { on in if on { fun?.requestPixelMode() } else { store.settings.pixelMode = false } }
-                    ))
-                }
-                AchievementsGrid(unlocked: store.settings.unlockedAchievements, dogPets: store.settings.dogPets)
             }
         }
     }

@@ -686,6 +686,7 @@ final class PipelineController {
         let logger = RunLogger(bookID: bookID, bookTitle: initialBook.title, directory: logsDirectory)
         defer { logger.close() }
         var settings = settingsStore.settings
+        _ = PowerMonitor.shared.mode(for: settings)
 
         // "Einlesen" is visible immediately, while the heavy
         // preparation runs in the background.
@@ -1010,14 +1011,19 @@ final class PipelineController {
                                     }
                                 }
                             )
-                            await ChapterQualityReport.check(result.audioFileURL, chapter: "Kapitel \(item.index + 1)", settings: qualitySettings, logger: logger)
                             return ChapterSynthesisResult(index: item.index, result: result)
                         }
                     }
 
+                    var qualityCheckTasks: [Task<Void, Never>] = []
                     while let item = try await group.next() {
                         try Task.checkCancellation()
                         completedCount += 1
+                        let finishedURL = item.result.audioFileURL
+                        let finishedLabel = "Kapitel \(item.index + 1)"
+                        qualityCheckTasks.append(Task.detached(priority: .utility) {
+                            await ChapterQualityReport.check(finishedURL, chapter: finishedLabel, settings: qualitySettings, logger: logger)
+                        })
                         if let audioFile = await self.recordChapterDone(
                             bookID: bookID,
                             index: item.index,
@@ -1053,10 +1059,12 @@ final class PipelineController {
                                         }
                                     }
                                 )
-                                await ChapterQualityReport.check(result.audioFileURL, chapter: "Kapitel \(nextItem.index + 1)", settings: qualitySettings, logger: logger)
                                 return ChapterSynthesisResult(index: nextItem.index, result: result)
                             }
                         }
+                    }
+                    for checkTask in qualityCheckTasks {
+                        await checkTask.value
                     }
                 }
             }

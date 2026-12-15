@@ -18,6 +18,20 @@ final class PiperEnvironmentManager: @unchecked Sendable {
         directory.appendingPathComponent(".venv/bin/piper")
     }
 
+    /// the venv's Python, which runs `piper_bridge.py` (voice loaded once
+    /// per chapter instead of one `piper` process per sentence).
+    var pythonExecutableURL: URL {
+        directory.appendingPathComponent(".venv/bin/python")
+    }
+
+    func bridgeScriptURL() throws -> URL {
+        guard let url = Bundle.main.url(forResource: "piper_bridge", withExtension: "py", subdirectory: "Bridge")
+            ?? Bundle.main.url(forResource: "piper_bridge", withExtension: "py") else {
+            throw BridgeEnvironmentError.resourcesMissing
+        }
+        return url
+    }
+
     var voicesDirectory: URL {
         let url = directory.appendingPathComponent("voices", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

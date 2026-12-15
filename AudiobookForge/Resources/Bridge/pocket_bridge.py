@@ -133,6 +133,12 @@ def main() -> int:
         for index, text in enumerate(segments):
             if text.strip():
                 audio = model.generate_audio(state, speakable(text, args.lang)).reshape(-1).float().numpy()
+                fade = min(int(rate * 0.005), len(audio) // 4)
+                if fade > 1:
+                    ramp_in = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade, dtype=np.float32)))
+                    ramp_out = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fade, dtype=np.float32)))
+                    audio[:fade] *= ramp_in
+                    audio[-fade:] *= ramp_out
             else:
                 audio = np.zeros(0, dtype=np.float32)
             pcm_out.write((np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())

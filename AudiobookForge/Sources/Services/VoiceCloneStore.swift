@@ -8,6 +8,20 @@ import Foundation
 /// the best cloning-capable engine available when rendering. The voice
 /// string convention on `VoiceID` is `"clone:<uuid>"` — engines resolve it
 /// back to the store.
+enum VoiceCloneOrigin: String, Codable, Sendable, Equatable {
+    case recorded
+    case imported
+    case designed
+
+    var label: String {
+        switch self {
+        case .recorded: return L("aufgenommen")
+        case .imported: return L("importiert")
+        case .designed: return L("entworfen")
+        }
+    }
+}
+
 struct VoiceClone: Codable, Identifiable, Sendable, Equatable {
     var id: UUID = UUID()
     var name: String
@@ -19,6 +33,27 @@ struct VoiceClone: Codable, Identifiable, Sendable, Equatable {
     /// File name inside the clones directory.
     var audioFileName: String
     var createdAt: Date = Date()
+    /// a voice designed from a description ("ruhiger Erzähler, Mitte 40"):
+    /// the description and the engine that rendered the chosen candidate.
+    /// nil for recorded or imported voices.
+    var voiceDescription: String? = nil
+    var designedWith: TTSEngineID? = nil
+    /// optional per-voice cloning engine; nil falls back to `AppSettings.preferredCloneEngine`.
+    var preferredEngine: TTSEngineID? = nil
+    /// how the reference voice was created (nil on older records → inferred).
+    var origin: VoiceCloneOrigin? = nil
+
+    var isDesigned: Bool { voiceDescription != nil }
+
+    var resolvedOrigin: VoiceCloneOrigin {
+        if let origin { return origin }
+        return isDesigned ? .designed : .recorded
+    }
+
+    func effectiveEngine(fallback: TTSEngineID) -> TTSEngineID {
+        if let preferredEngine, preferredEngine.supportsCloning { return preferredEngine }
+        return fallback
+    }
 }
 
 /// Owns the user's cloned voices: one audio file + one metadata record
@@ -73,7 +108,9 @@ final class VoiceCloneStore: @unchecked Sendable {
     /// imported file — it is COPIED into the store so deleting the source
     /// (e.g. a temp recording) doesn't break the clone.
     @discardableResult
-    func add(name: String, refText: String, languageCode: String, audioURL: URL) throws -> VoiceClone {
+    func add(name: String, refText: String, languageCode: String, audioURL: URL,
+             voiceDescription: String? = nil, designedWith: TTSEngineID? = nil,
+             preferredEngine: TTSEngineID? = nil, origin: VoiceCloneOrigin? = nil) throws -> VoiceClone {
         let cloneID = UUID()
         let ext = audioURL.pathExtension.isEmpty ? "wav" : audioURL.pathExtension
         let fileName = "\(cloneID.uuidString).\(ext)"
@@ -83,18 +120,32 @@ final class VoiceCloneStore: @unchecked Sendable {
         }
         try FileManager.default.copyItem(at: audioURL, to: destination)
 
+        let trimmedDescription = voiceDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
         let clone = VoiceClone(
             id: cloneID,
             name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Eigene Stimme" : name.trimmingCharacters(in: .whitespacesAndNewlines),
             languageCode: languageCode,
             refText: refText.trimmingCharacters(in: .whitespacesAndNewlines),
-            audioFileName: fileName
+            audioFileName: fileName,
+            voiceDescription: trimmedDescription?.isEmpty == true ? nil : trimmedDescription,
+            designedWith: designedWith,
+            preferredEngine: preferredEngine,
+            origin: origin ?? (trimmedDescription?.isEmpty == false ? .designed : .recorded)
         )
         try lock.withLock {
             cache.append(clone)
             try Self.persist(cache, to: root)
         }
         return clone
+    }
+
+    /// Updates a clone's per-voice engine override (`nil` = global fallback).
+    func setPreferredEngine(id: UUID, engine: TTSEngineID?) {
+        lock.withLock {
+            guard let index = cache.firstIndex(where: { $0.id == id }) else { return }
+            cache[index].preferredEngine = engine
+            try? Self.persist(cache, to: root)
+        }
     }
 
     func delete(id: UUID) {

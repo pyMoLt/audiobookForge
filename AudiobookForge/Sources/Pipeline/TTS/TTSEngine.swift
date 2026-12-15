@@ -101,6 +101,10 @@ enum TTSEngineFactory {
             return PhononEngine(settings: settings, environment: PhononEnvironmentManager.shared)
         case .pocketTTS:
             return PocketEngine(settings: settings, environment: PocketEnvironmentManager.shared)
+        case .zonos3, .ming3, .voxCPM2, .reverb:
+            return MLXAudioEngine(id: id, settings: settings)
+        case .kitten, .kikiri:
+            return SidecarEngine(id: id, settings: settings)
         }
     }
 

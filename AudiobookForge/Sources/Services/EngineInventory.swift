@@ -20,6 +20,13 @@ struct EngineComponent: Identifiable, Sendable {
     var sharedBy: [TTSEngineID] = []
     var install: Action? = nil
     var remove: (@Sendable () throws -> Void)? = nil
+    /// an installed runtime older than the version the app was tested
+    /// with. Synthesis keeps working; running `install` again upgrades it.
+    var updateAvailable: Bool = false
+    /// Version of this very piece, when it differs from the engine's
+    /// headline version (the shared MLX runtime under Supertonic, whose
+    /// headline is the CoreML package).
+    var version: String? = nil
 
     var sizeText: String { (installed ? "" : "~") + ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file) }
 }
@@ -35,8 +42,14 @@ struct EngineStatus: Identifiable, Sendable {
     var installedBytes: Int64 { components.filter { $0.installed && $0.sharedBy.isEmpty }.reduce(0) { $0 + $1.sizeBytes } }
     var usesSharedRuntime: Bool { components.contains { !$0.sharedBy.isEmpty } }
     var installedCount: Int { components.filter(\.installed).count }
+    /// a runtime of this engine can be upgraded (see `EngineInventory.minimumVersions`).
+    var updateAvailable: Bool { components.contains(where: \.updateAvailable) }
     /// Usable: runtime there and at least one model/voice (or nothing to install).
+    /// Supertonic CoreML runs in-process without Python/MLX.
     var isReady: Bool {
+        if engine == .supertonic3, components.contains(where: { $0.id == "supertonic.coreml" && $0.installed }) {
+            return true
+        }
         let runtimeOK = components.filter { $0.kind == .runtime }.allSatisfy(\.installed)
         let payload = components.filter { $0.kind == .model || $0.kind == .voice }
         return runtimeOK && (payload.isEmpty || payload.contains(where: \.installed))
@@ -45,13 +58,13 @@ struct EngineStatus: Identifiable, Sendable {
 
 /// Disk probes run off the main thread; everything here is synchronous.
 enum EngineInventory {
-    static let mlxEngines: [TTSEngineID] = [.kokoro, .kokoroGerman, .kokoroThorsten, .supertonic3, .omniVoice]
+    static let mlxEngines: [TTSEngineID] = [.kokoro, .kokoroGerman, .kokoroThorsten, .supertonic3, .omniVoice, .zonos3, .ming3, .voxCPM2, .reverb]
     static var userHubCache: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/huggingface/hub", isDirectory: true)
     }
 
     /// Display order: the app's main engines first, system voices last.
-    static let displayOrder: [TTSEngineID] = [.phonon, .pocketTTS, .kokoro, .kokoroGerman, .kokoroThorsten, .piper, .supertonic3, .omniVoice, .appleSystem]
+    static let displayOrder: [TTSEngineID] = [.phonon, .pocketTTS, .kokoro, .kokoroGerman, .kokoroThorsten, .kitten, .kikiri, .piper, .supertonic3, .zonos3, .ming3, .voxCPM2, .reverb, .omniVoice, .appleSystem]
 
     static func all(settings: AppSettings) -> [EngineStatus] {
         let order = displayOrder + TTSEngineID.allCases.filter { !displayOrder.contains($0) }
@@ -82,9 +95,15 @@ enum EngineInventory {
         case .piper:
             return ["piper.runtime", "piper.voice.\(PiperEnvironmentManager.baseVoiceID(voice.voice))"]
         case .supertonic3:
-            return ["mlx.runtime", "supertonic.model"]
+            return ["supertonic.coreml"]
         case .omniVoice:
             return ["mlx.runtime", "omnivoice.model"]
+        case .zonos3, .ming3, .voxCPM2, .reverb:
+            return ["mlx.runtime", "\(voice.engine.rawValue).model"]
+        case .kitten:
+            return ["kitten.runtime", "kitten.model.\(PhononEngine.split(voice.voice).language)"]
+        case .kikiri:
+            return ["kikiri.runtime", "kikiri.model.de"]
         case .appleSystem:
             return []
         }
@@ -95,11 +114,18 @@ enum EngineInventory {
         case .phonon: return phonon()
         case .pocketTTS: return pocket()
         case .kokoro: return EngineStatus(engine: engine, version: mlxVersion, components: [mlxRuntime(), kokoroWeights(settings)])
-        case .kokoroGerman: return EngineStatus(engine: engine, version: mlxVersion, components: [mlxRuntime()] + ["martin", "victoria"].map(germanKokoro))
+        case .kokoroGerman: return EngineStatus(engine: engine, version: mlxVersion, components: [mlxRuntime()] + ["martin", "victoria", "kerstin", "anna"].map(germanKokoro))
         case .kokoroThorsten: return EngineStatus(engine: engine, version: mlxVersion, components: [mlxRuntime(), germanKokoro("thorsten")])
         case .piper: return piper()
-        case .supertonic3: return EngineStatus(engine: engine, version: mlxVersion, components: [mlxRuntime(), supertonic()])
+        case .supertonic3:
+            // the CoreML package (FluidAudio, Neural Engine) is the main path; MLX stays as fallback.
+            return EngineStatus(engine: engine, version: SupertonicCoreMLRuntime.shared.isInstalled ? "CoreML (FluidAudio 0.18.7)" : mlxVersion,
+                                components: [supertonicCoreML(), mlxRuntime(), supertonic()])
         case .omniVoice: return EngineStatus(engine: engine, version: mlxVersion, components: [mlxRuntime(), omniVoice()])
+        case .zonos3, .ming3, .voxCPM2, .reverb:
+            return EngineStatus(engine: engine, version: mlxVersion, components: [mlxRuntime(), mlxAudioModel(engine)])
+        case .kitten, .kikiri:
+            return sidecar(engine)
         case .appleSystem:
             let version = ProcessInfo.processInfo.operatingSystemVersion
             return EngineStatus(engine: engine, version: "macOS \(version.majorVersion).\(version.minorVersion)", components: [])
@@ -114,7 +140,8 @@ enum EngineInventory {
             id: "phonon.runtime", kind: .runtime, title: L("Laufzeit (ptts)"), installed: env.isEnvironmentReady(),
             sizeBytes: size(of: env.directory, estimate: 100_000_000),
             install: { onLine in try await env.setupEnvironment(onOutput: onLine) },
-            remove: { try removeIfPresent(env.directory) })]
+            remove: { try removeIfPresent(env.directory) },
+            updateAvailable: isOutdated("ptts", venv: env.directory))]
         for language in PhononEnvironmentManager.models {
             let installed = env.isModelReady(language)
             let base = languageDisplayName(PhononEnvironmentManager.language(ofModel: language))
@@ -131,7 +158,8 @@ enum EngineInventory {
                     title: String(format: L("%@ · Neural Engine (Stromsparmodus)"), base + (language.hasSuffix("-31m") ? " 31M" : "")),
                     installed: env.isNeuralReady(language), sizeBytes: size(of: env.neuralDirectory(for: language), estimate: 195_000_000),
                     install: { onLine in try await env.prepareNeuralEngine(language, onOutput: onLine) },
-                    remove: { try env.removeNeural(language) }))
+                    remove: { try env.removeNeural(language) },
+                    updateAvailable: env.isNeuralOutdated(language)))
             }
         }
         return EngineStatus(engine: .phonon, version: pythonPackageVersion("ptts", venv: env.directory), components: components)
@@ -145,7 +173,8 @@ enum EngineInventory {
             id: "pocket.runtime", kind: .runtime, title: L("Laufzeit (pocket-tts, PyTorch)"), installed: env.isEnvironmentReady(),
             sizeBytes: size(of: env.directory, estimate: 950_000_000),
             install: { onLine in try await env.setupEnvironment(onOutput: onLine) },
-            remove: { try removeIfPresent(env.directory) })]
+            remove: { try removeIfPresent(env.directory) },
+            updateAvailable: isOutdated("ptts", venv: env.directory) || isOutdated("pocket_tts", venv: env.directory))]
         for language in PocketEnvironmentManager.languages {
             for high in [false, true] {
                 let installed = env.isModelReady(language, highQuality: high)
@@ -172,7 +201,9 @@ enum EngineInventory {
             id: "mlx.runtime", kind: .runtime, title: L("MLX-Laufzeit (mlx-audio)"), installed: bridge.isEnvironmentReady(),
             sizeBytes: size(of: bridge.bridgeDirectory, estimate: 1_400_000_000), sharedBy: mlxEngines,
             install: { onLine in try await bridge.runSetup(onOutput: onLine) },
-            remove: { try removeIfPresent(bridge.bridgeDirectory) })
+            remove: { try removeIfPresent(bridge.bridgeDirectory) },
+            updateAvailable: isOutdated("mlx_audio", venv: bridge.bridgeDirectory),
+            version: mlxVersion)
     }
 
     private static func kokoroWeights(_ settings: AppSettings) -> EngineComponent {
@@ -204,11 +235,57 @@ enum EngineInventory {
             remove: { try removeIfPresent(manager.modelDirectory(for: voice)) })
     }
 
+    /// Kitten / kikiri on their own venv, one model component per language.
+    private static func sidecar(_ engine: TTSEngineID) -> EngineStatus {
+        let env = engine == .kikiri ? SidecarEnvironment.kikiri : SidecarEnvironment.kitten
+        let key = env.profile.rawValue
+        var components = [EngineComponent(
+            id: "\(key).runtime", kind: .runtime,
+            title: engine == .kikiri ? L("Laufzeit (kikiri-de, PyTorch)") : L("Laufzeit (kittenml, ONNX Runtime)"),
+            installed: env.isEnvironmentReady(), sizeBytes: size(of: env.directory, estimate: engine == .kikiri ? 1_300_000_000 : 1_100_000_000),
+            install: { onLine in try await env.setupEnvironment(onOutput: onLine) },
+            remove: { try removeIfPresent(env.directory) })]
+        for language in env.profile.languages {
+            let installed = env.isModelReady(language)
+            components.append(EngineComponent(
+                id: "\(key).model.\(language)", kind: .model,
+                title: languageDisplayName(language) + " · " + L("Modell mit Stimmen"),
+                installed: installed, sizeBytes: installed ? env.modelBytes / Int64(max(1, env.installedLanguages.count)) : (engine == .kikiri ? 330_000_000 : 40_000_000),
+                install: { onLine in try await env.installModel(language, onOutput: onLine) },
+                remove: { try env.removeModel(language) }))
+        }
+        let version = pythonPackageVersion(engine == .kikiri ? "kikiri_de_inference" : "kittenml", venv: env.directory)
+        return EngineStatus(engine: engine, version: version, components: components)
+    }
+
+    /// the model of one mlx-audio engine (ZONOS3, Ming, VoxCPM2, Reverb) in the app's MLX cache.
+    private static func mlxAudioModel(_ engine: TTSEngineID) -> EngineComponent {
+        let store = MLXModelStore.shared
+        let spec = MLXAudioModels.spec(for: engine) ?? MLXAudioModels.zonos3
+        let installed = store.isInstalled(spec)
+        return EngineComponent(
+            id: "\(engine.rawValue).model", kind: .model, title: String(format: L("Modell (%@)"), spec.repo),
+            installed: installed, sizeBytes: installed ? store.installedBytes(spec) : spec.approximateBytes,
+            install: { onLine in try await store.install(spec, onOutput: onLine) },
+            remove: { try store.remove(spec) })
+    }
+
+    /// Supertonic 3 for CoreML / the Neural Engine (no Python needed).
+    private static func supertonicCoreML() -> EngineComponent {
+        let runtime = SupertonicCoreMLRuntime.shared
+        let installed = runtime.isInstalled
+        return EngineComponent(
+            id: "supertonic.coreml", kind: .model, title: L("Modell für Neural Engine (CoreML, empfohlen)"),
+            installed: installed, sizeBytes: installed ? runtime.installedBytes : 400_000_000,
+            install: { onLine in try await runtime.install(onOutput: onLine) },
+            remove: { try runtime.remove() })
+    }
+
     private static func supertonic() -> EngineComponent {
         let manager = SupertonicEnvironmentManager.shared
         let installedBytes = size(of: manager.modelDirectory, estimate: 0) + size(of: manager.runtimeDirectory, estimate: 0)
         return EngineComponent(
-            id: "supertonic.model", kind: .model, title: L("Modell und Laufzeit"), installed: manager.isReady(),
+            id: "supertonic.model", kind: .model, title: L("MLX-Modell & Laufzeit (Ersatz)"), installed: manager.isReady(),
             sizeBytes: installedBytes > 0 ? installedBytes : 400_000_000,
             install: { onLine in try await manager.install(onOutput: onLine) },
             remove: { try removeIfPresent(manager.modelDirectory); try removeIfPresent(manager.runtimeDirectory) })
@@ -252,7 +329,8 @@ enum EngineInventory {
                 for item in (try? fm.contentsOfDirectory(at: env.directory, includingPropertiesForKeys: nil)) ?? [] where item.lastPathComponent != "voices" {
                     try fm.removeItem(at: item)
                 }
-            })]
+            },
+            updateAvailable: isOutdated("piper_tts", venv: env.directory))]
         for voice in PiperVoiceCatalog.allVoices {
             let installed = env.isVoiceDownloaded(voice.id)
             components.append(EngineComponent(
@@ -272,6 +350,31 @@ enum EngineInventory {
     }
 
     // MARK: Helpers
+
+    /// runtime versions the app was tested with (Python package → minimum).
+    /// Older installs keep working; their runtime component offers an update.
+    static let minimumVersions: [String: String] = [
+        "mlx_audio": "0.6.11", "ptts": "0.9.0", "piper_tts": "1.9.1", "pocket_tts": "4.0.1",
+    ]
+
+    /// True when the package in `venv` is installed and older than its minimum.
+    static func isOutdated(_ package: String, venv: URL) -> Bool {
+        guard let minimum = minimumVersions[package], let installed = pythonPackageVersion(package, venv: venv) else { return false }
+        return compareVersions(installed, minimum) < 0
+    }
+
+    /// Numeric comparison of dotted versions ("0.5.9" < "0.6.11"); suffixes are ignored.
+    static func compareVersions(_ a: String, _ b: String) -> Int {
+        func parts(_ v: String) -> [Int] {
+            v.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
+        }
+        let x = parts(a), y = parts(b)
+        for i in 0..<max(x.count, y.count) {
+            let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
+            if l != r { return l < r ? -1 : 1 }
+        }
+        return 0
+    }
 
     /// Version of an installed Python package in a venv (`<name>-<version>.dist-info`).
     static func pythonPackageVersion(_ name: String, venv: URL) -> String? {
