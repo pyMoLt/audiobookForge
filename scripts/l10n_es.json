@@ -1151,5 +1151,13 @@
  "„System“ folgt der Sprache deines Macs.": "«Sistema» sigue el idioma de tu Mac.",
  "+%d weitere": "+%d más",
  "Die Bibliothekskatze schläft — alles ist einsortiert": "El gato de la biblioteca duerme — todo está colocado",
- "Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein": "Hay más libros esperando — «Aceptar todas las sugerencias» los coloca"
+ "Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein": "Hay más libros esperando — «Aceptar todas las sugerencias» los coloca",
+ "Ohne Animation": "Sin animación",
+ "Die Szene bleibt ein Standbild, der Klang läuft weiter": "La escena queda como imagen fija; el sonido sigue",
+ "Pixel-Detail": "Detalle de píxeles",
+ "Ambiente-Szenen und Bibliothek: grob gepixelt oder feiner mit mehr Details.": "Escenas de ambiente y biblioteca: píxeles gruesos o más finos con más detalle.",
+ "Niedrig": "Bajo",
+ "Hoch": "Alto",
+ "Ausgabelänge dem Server überlassen": "Dejar la longitud de salida al servidor",
+ "Lange Zusammenfassungen können dann abgeschnitten werden.": "Los resúmenes largos pueden quedar cortados."
 }

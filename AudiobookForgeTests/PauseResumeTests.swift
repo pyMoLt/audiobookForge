@@ -170,6 +170,56 @@ final class PauseResumeTests: XCTestCase {
         XCTAssertGreaterThan(engine.synthesizeCalls.withLock { $0 }.count, 1, "resume must re-synthesize unfinished chapters")
     }
 
+    /// Edge: the app quit in the middle of a run → at the next launch the
+    /// book and those waiting behind it are paused, not busy forever, and
+    /// both buttons work again.
+    func testBooksInterruptedByQuittingArePausedAtLaunch() async throws {
+        guard FFmpegLocator.resolve(settings: AppSettings()) != nil else { throw XCTSkip("ffmpeg fehlt") }
+        let engine = FakeTTSEngine(proceedAllowance: 0)
+        engine.openGate()
+        TTSEngineFactory.engineOverride = { _ in engine }
+        var running = makeBook(title: "Lief gerade", chapterTexts: ["Kapitel eins."])
+        running.status = .processing
+        var waiting = makeBook(title: "Wartete", chapterTexts: ["Kapitel eins."])
+        waiting.status = .queued
+        var finished = makeBook(title: "Fertig", chapterTexts: ["Kapitel eins."])
+        finished.status = .completed
+        [running, waiting, finished].forEach(store.upsert)
+
+        XCTAssertEqual(Set(pipeline.pauseInterruptedBooks()), [running.id, waiting.id])
+        XCTAssertEqual(store.book(id: running.id)?.status, .paused)
+        XCTAssertEqual(store.book(id: waiting.id)?.status, .paused)
+        XCTAssertEqual(store.book(id: finished.id)?.status, .completed)
+        XCTAssertTrue(pipeline.pauseInterruptedBooks().isEmpty)
+
+        pipeline.cancelProcessing(bookID: waiting.id)
+        XCTAssertEqual(store.book(id: waiting.id)?.status, .needsReview)
+        pipeline.resumeProcessing(bookID: running.id)
+        let completed = await waitFor { [weak self] in self?.store.book(id: running.id)?.status == .completed }
+        XCTAssertTrue(completed, "resumed run should complete")
+    }
+
+    /// Every file that could not be imported is named, in a dialog that fits on the screen.
+    func testFailedImportsAreAllNamed() {
+        XCTAssertEqual(ContentView.importMessage(["a.pdf: line 1\nline 2"]), "a.pdf: line 1\nline 2")
+        XCTAssertEqual(ContentView.importMessage(["a.pdf: one\nmore", "b.epub: two"]), "a.pdf: one\n\nb.epub: two")
+        let many = ContentView.importMessage((1...30).map { "\($0).pdf: " + String(repeating: "x", count: 500) })
+        XCTAssertTrue(many.contains("12.pdf") && !many.contains("13.pdf") && many.hasSuffix("+18"))
+        XCTAssertLessThan(many.count, 2_300)
+    }
+
+    /// A speech process that dies without an ERROR line still says why.
+    func testProcessTailNamesTheReason() {
+        var tail = ProcessTail()
+        XCTAssertEqual(tail.message(exitCode: 1), "Exit-Code 1")
+        tail.note("Error processing file 'phontab': No such file or directory.")
+        tail.note("  ")
+        tail.note("FutureWarning: something is deprecated")
+        XCTAssertEqual(tail.message(exitCode: 1), "Error processing file 'phontab': No such file or directory. (Exit-Code 1)")
+        tail.note(String(repeating: "x", count: 900))
+        XCTAssertLessThan(tail.message(exitCode: 1).count, 330)
+    }
+
     /// Edge: cancel after pause → book returns to .needsReview and its
     /// intermediate chapter audio is cleaned up.
     func testCancelAfterPauseResetsToNeedsReview() async throws {

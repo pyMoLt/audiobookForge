@@ -105,6 +105,7 @@ struct SupertonicEngine: TTSEngine {
             var errorMessage: String?
             var encoder: ChapterAudioEncoder?
             var lineBuffer = ""
+            var tail = ProcessTail()
         }
         let state = LockedBox(BridgeState())
         let cancelled = LockedBox(false)
@@ -161,6 +162,8 @@ struct SupertonicEngine: TTSEngine {
                 } else if line.hasPrefix("ERROR ") {
                     let message = String(line.dropFirst("ERROR ".count))
                     state.withLock { $0.errorMessage = message }
+                } else {
+                    state.withLock { $0.tail.note(line) }
                 }
             }
         }
@@ -179,7 +182,7 @@ struct SupertonicEngine: TTSEngine {
                     // Producer died mid-stream: ffmpeg must not keep a
                     // partial chapter file around.
                     state.withLock { $0.encoder?.abort() }
-                    continuation.resume(throwing: TTSEngineError.processFailed(errorMessage ?? "Exit-Code \(proc.terminationStatus)"))
+                    continuation.resume(throwing: TTSEngineError.processFailed(errorMessage ?? state.withLock { $0.tail.message(exitCode: proc.terminationStatus) }))
                 }
             }
 

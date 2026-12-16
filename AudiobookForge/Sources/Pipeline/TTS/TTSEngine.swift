@@ -53,6 +53,23 @@ enum TTSEngineError: LocalizedError {
     }
 }
 
+/// The last thing a speech process printed before it ended with an error,
+/// so that the message says more than its exit code.
+struct ProcessTail: Sendable {
+    private var last = ""
+
+    mutating func note(_ line: String) {
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Libraries warn about all kinds of things that are not the reason.
+        guard !text.isEmpty, !text.contains("Warning") else { return }
+        last = text
+    }
+
+    func message(exitCode: Int32) -> String {
+        last.isEmpty ? "Exit-Code \(exitCode)" : "\(last.prefix(300)) (Exit-Code \(exitCode))"
+    }
+}
+
 /// Narrow, engine-independent interface the pipeline uses to turn text into
 /// audio. Kokoro is currently the only implementation, but nothing outside
 /// this file (and KokoroEngine.swift) knows that.

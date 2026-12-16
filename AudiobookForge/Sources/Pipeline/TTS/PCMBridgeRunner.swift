@@ -54,6 +54,7 @@ enum PCMBridgeRunner {
             var errorMessage: String?
             var encoder: ChapterAudioEncoder?
             var lineBuffer = ""
+            var tail = ProcessTail()
         }
         let state = LockedBox(BridgeState())
         let cancelled = LockedBox(false)
@@ -95,6 +96,8 @@ enum PCMBridgeRunner {
                     }
                 } else if line.hasPrefix("ERROR ") {
                     state.withLock { $0.errorMessage = String(line.dropFirst("ERROR ".count)) }
+                } else {
+                    state.withLock { $0.tail.note(line) }
                 }
             }
         }
@@ -111,7 +114,7 @@ enum PCMBridgeRunner {
                         continuation.resume()
                     } else {
                         state.withLock { $0.encoder?.abort() }
-                        continuation.resume(throwing: TTSEngineError.processFailed(errorMessage ?? "Exit-Code \(proc.terminationStatus)"))
+                        continuation.resume(throwing: TTSEngineError.processFailed(errorMessage ?? state.withLock { $0.tail.message(exitCode: proc.terminationStatus) }))
                     }
                 }
                 do {

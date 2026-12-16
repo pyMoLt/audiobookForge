@@ -162,6 +162,60 @@ final class LibraryStoreNewBookTextTests: XCTestCase {
         let fresh = LibraryStore(root: root)
         XCTAssertEqual(fresh.book(id: book.id)?.chapters.first?.cleanedText, "Ein ganzer Satz.")
     }
+
+    /// The list of books knows only the metadata until a book is opened.
+    /// A copy from it that is saved after the texts were loaded (by the
+    /// background loading, for instance) must not erase them.
+    func testSavingAMetadataCopyKeepsTheTexts() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("abf-texts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let first = LibraryStore(root: root)
+        var book = BookProject(title: "Lief gerade", author: "A", sourceType: .epub, sourceURL: URL(fileURLWithPath: "/dev/null"),
+                               chapters: [Chapter(title: "Kapitel", rawText: "Roh.", cleanedText: "Ein ganzer Satz.", order: 0)],
+                               outputFormat: .m4b, voice: "af_heart", speechSpeed: 1)
+        book.status = .processing
+        first.upsert(book)
+        first.flush()
+        _ = LibraryMigrator.migrateIfNeeded(root: root)
+        XCTAssertTrue(LibraryLayout.hasV3Index(root))
+
+        let reopened = LibraryStore(root: root)
+        var copy = try XCTUnwrap(reopened.books.first)
+        XCTAssertNotNil(reopened.book(id: book.id)?.chapters.first?.cleanedText)
+        copy.status = .paused
+        for index in copy.chapters.indices { copy.chapters[index].rawText = ""; copy.chapters[index].cleanedText = "" }
+        reopened.upsert(copy)
+        XCTAssertEqual(reopened.book(id: book.id)?.status, .paused)
+        XCTAssertEqual(reopened.book(id: book.id)?.chapters.first?.cleanedText, "Ein ganzer Satz.")
+        reopened.flush()
+        XCTAssertEqual(LibraryStore(root: root).book(id: book.id)?.chapters.first?.cleanedText, "Ein ganzer Satz.")
+    }
+
+    /// The list of books knows only the metadata until a book is opened;
+    /// pausing interrupted books at launch must keep their texts.
+    @MainActor
+    func testPausingInterruptedBooksKeepsTheTexts() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("abf-interrupted-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let first = LibraryStore(root: root)
+        var book = BookProject(title: "Lief gerade", author: "A", sourceType: .epub, sourceURL: URL(fileURLWithPath: "/dev/null"),
+                               chapters: [Chapter(title: "Kapitel", rawText: "Roh.", cleanedText: "Ein ganzer Satz.", order: 0)],
+                               outputFormat: .m4b, voice: "af_heart", speechSpeed: 1)
+        book.status = .processing
+        first.upsert(book)
+        first.flush()
+        _ = LibraryMigrator.migrateIfNeeded(root: root)
+
+        let library = LibraryStore(root: root)
+        let pipeline = PipelineController(libraryStore: library, settingsStore: SettingsStore(fileURL: root.appendingPathComponent("settings.json")),
+                                          chapterAudioRoot: root.appendingPathComponent("chapter_audio"))
+        XCTAssertEqual(pipeline.pauseInterruptedBooks(), [book.id])
+        let after = try XCTUnwrap(LibraryStore(root: root).book(id: book.id))
+        XCTAssertEqual(after.status, .paused)
+        XCTAssertEqual(after.chapters.first?.cleanedText, "Ein ganzer Satz.")
+    }
 }
 
 /// an interrupted re-voicing (crash) is rolled back at launch.

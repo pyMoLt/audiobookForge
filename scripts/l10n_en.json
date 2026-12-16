@@ -1423,5 +1423,13 @@
  "„System“ folgt der Sprache deines Macs.": "“System” follows your Mac's language.",
  "+%d weitere": "+%d more",
  "Die Bibliothekskatze schläft — alles ist einsortiert": "The library cat is asleep — everything is shelved",
- "Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein": "More books are waiting — “Accept all suggestions” shelves them"
+ "Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein": "More books are waiting — “Accept all suggestions” shelves them",
+ "Ohne Animation": "Without animation",
+ "Die Szene bleibt ein Standbild, der Klang läuft weiter": "The scene stays a still picture; the sound keeps playing",
+ "Pixel-Detail": "Pixel detail",
+ "Ambiente-Szenen und Bibliothek: grob gepixelt oder feiner mit mehr Details.": "Ambient scenes and library: chunky pixels or finer with more detail.",
+ "Niedrig": "Low",
+ "Hoch": "High",
+ "Ausgabelänge dem Server überlassen": "Leave output length to the server",
+ "Lange Zusammenfassungen können dann abgeschnitten werden.": "Long summaries may then be cut off."
 }

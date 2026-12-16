@@ -57,6 +57,7 @@ struct AudiobookForgeApp: App {
             let pipeline = _pipelineController.wrappedValue
             Task { @MainActor in
                 pipeline.recoverInterruptedRevoicing()
+                pipeline.pauseInterruptedBooks()
                 ChapterAudioStore.removeOrphanChapterAudio(keeping: books.map(\.id))
                 await ChapterAudioStore.migrateLegacyChapterAudio(libraryStore: library, settings: settings.settings)
                 if let ffmpeg = await FFmpegLocator.resolveAsync(settings: settings.settings) {

@@ -93,7 +93,10 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
     /// server preset like oMLX's `max_tokens: 10000` would otherwise
     /// silently truncate the summary of a long batch.
     var maxOutputTokens: Int?
-    var thinkingMode: LLMThinkingMode = .off
+    /// Sends no output limit at all, so the server's own applies. Off by
+    /// default because of the truncation described above.
+    var usesServerMaxTokens: Bool = false
+    var thinkingMode: LLMThinkingMode = .modelDefault
     /// Upper bound for reasoning tokens when thinking is on. 0 = unlimited.
     /// Kept >= `LLMGenerationOptions.minimumThinkingBudget`: verified against
     /// oMLX 0.7.0 that a tiny budget makes the model continue its reasoning
@@ -112,7 +115,7 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case temperature, topP, topK, minP, presencePenalty, repetitionPenalty, seed
-        case maxOutputTokens, thinkingMode, thinkingBudgetTokens, reasoningEffort, preserveThinking
+        case maxOutputTokens, usesServerMaxTokens, thinkingMode, thinkingBudgetTokens, reasoningEffort, preserveThinking
     }
 
     init(from decoder: Decoder) throws {
@@ -126,15 +129,26 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
         repetitionPenalty = try c.decodeIfPresent(Double.self, forKey: .repetitionPenalty)
         seed = try c.decodeIfPresent(Int.self, forKey: .seed)
         maxOutputTokens = try c.decodeIfPresent(Int.self, forKey: .maxOutputTokens)
+        usesServerMaxTokens = try c.decodeIfPresent(Bool.self, forKey: .usesServerMaxTokens) ?? d.usesServerMaxTokens
         thinkingMode = try c.decodeIfPresent(LLMThinkingMode.self, forKey: .thinkingMode) ?? d.thinkingMode
         thinkingBudgetTokens = try c.decodeIfPresent(Int.self, forKey: .thinkingBudgetTokens) ?? d.thinkingBudgetTokens
         reasoningEffort = try c.decodeIfPresent(String.self, forKey: .reasoningEffort) ?? d.reasoningEffort
         preserveThinking = try c.decodeIfPresent(Bool.self, forKey: .preserveThinking)
     }
 
+    /// Only when thinking is explicitly on; otherwise the server decides.
     var effectiveThinkingBudget: Int? {
-        guard thinkingMode != .off, thinkingBudgetTokens > 0 else { return nil }
+        guard thinkingMode == .on, thinkingBudgetTokens > 0 else { return nil }
         return max(thinkingBudgetTokens, Self.minimumThinkingBudget)
+    }
+
+    /// Tokens kept free for reasoning. Without a known budget a generous
+    /// share, but never more than a quarter of a small context window.
+    func thinkingReserve(contextWindow: Int?) -> Int {
+        guard thinkingMode != .off else { return 0 }
+        if let budget = effectiveThinkingBudget { return budget }
+        guard let contextWindow, contextWindow > 0 else { return 16384 }
+        return min(16384, contextWindow / 4)
     }
 }
 
@@ -468,9 +482,7 @@ struct LLMClient: Sendable {
         // (~1/3 of the LLM time). max_tokens is only a ceiling, so a generous
         // value costs nothing when the model stops earlier.
         var allowance = max(2048, Int(Double(inputTokens) * Self.outputAllowanceRatio))
-        if options.thinkingMode != .off {
-            allowance += options.effectiveThinkingBudget ?? 16384
-        }
+        allowance += options.thinkingReserve(contextWindow: contextWindow)
         if let contextWindow, contextWindow > 0 {
             let room = contextWindow - inputTokens - 1024
             if room > 1024 { allowance = min(allowance, room) }
@@ -497,8 +509,7 @@ struct LLMClient: Sendable {
         if let v = opts.presencePenalty { body["presence_penalty"] = v }
         if let v = opts.repetitionPenalty { body["repetition_penalty"] = v }
         if let v = opts.seed { body["seed"] = v }
-        body["max_tokens"] = opts.maxOutputTokens
-            ?? Self.automaticMaxTokens(inputCharacters: inputCharacters, options: opts, contextWindow: contextWindow)
+        body["max_tokens"] = opts.maxOutputTokens ?? (opts.usesServerMaxTokens ? nil : Self.automaticMaxTokens(inputCharacters: inputCharacters, options: opts, contextWindow: contextWindow))
 
         var templateKwargs: [String: Bool] = [:]
         switch opts.thinkingMode {
@@ -527,7 +538,7 @@ struct LLMClient: Sendable {
 
     // MARK: Calling
 
-    func complete(system: String?, user: Any, purpose: LLMPurpose, inputCharacters: Int, contextWindow: Int?, model: String? = nil, timeout: Double? = nil) async throws -> LLMCompletion {
+    func complete(system: String?, user: Any, purpose: LLMPurpose, inputCharacters: Int, contextWindow: Int?, model: String? = nil, timeout: Double? = nil, session: URLSession = .shared) async throws -> LLMCompletion {
         guard let url = endpoint("chat/completions") else { throw SummarizerError.badResponse("Ungültige Basis-URL") }
         var messages: [[String: Any]] = []
         if let system { messages.append(["role": "system", "content": system]) }
@@ -544,7 +555,7 @@ struct LLMClient: Sendable {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: request)
+            (data, response) = try await Self.send(request, body: body, session: session)
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
@@ -558,6 +569,23 @@ struct LLMClient: Sendable {
             throw SummarizerError.badResponse("HTTP \(statusCode): \(bodyText.prefix(300))")
         }
         return try Self.parseCompletion(data, duration: Date().timeIntervalSince(started))
+    }
+
+    /// Everything else in the body is a wish the server may not know.
+    private static let requiredKeys: Set<String> = ["model", "messages", "stream"]
+
+    /// Servers change over time. If one rejects the request as invalid, it is
+    /// sent once more with only the required fields; if that fails too, the
+    /// first answer stands.
+    private static func send(_ request: URLRequest, body: [String: Any], session: URLSession) async throws -> (Data, URLResponse) {
+        let first = try await session.data(for: request)
+        let required = body.filter { requiredKeys.contains($0.key) }
+        guard let status = (first.1 as? HTTPURLResponse)?.statusCode, status == 400 || status == 422, required.count < body.count else { return first }
+        var retry = request
+        retry.httpBody = try JSONSerialization.data(withJSONObject: required)
+        let second = try await session.data(for: retry)
+        guard let http = second.1 as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return first }
+        return second
     }
 
     static func parseCompletion(_ data: Data, duration: Double) throws -> LLMCompletion {

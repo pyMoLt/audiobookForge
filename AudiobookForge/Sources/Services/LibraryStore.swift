@@ -78,7 +78,7 @@ final class LibraryStore: @unchecked Sendable {
     func upsert(_ book: BookProject) {
         stateLock.lock(); defer { stateLock.unlock() }
         if let index = books.firstIndex(where: { $0.id == book.id }) {
-            books[index] = book
+            books[index] = hydratedBookIDs.contains(book.id) ? Self.keepingTexts(of: books[index], in: book) : book
         } else {
             books.append(book)
             // A new book is complete in memory and has nothing on disk yet:
@@ -92,6 +92,28 @@ final class LibraryStore: @unchecked Sendable {
             indexDirty = true
         }
         schedulePersist()
+    }
+
+    /// `books` lists unopened books without their texts. A copy of such an
+    /// entry that is saved after the texts were loaded gets them back here;
+    /// otherwise they would be erased on disk.
+    private static func keepingTexts(of stored: BookProject, in book: BookProject) -> BookProject {
+        func hasText(_ chapter: Chapter) -> Bool { !chapter.rawText.isEmpty || !chapter.cleanedText.isEmpty }
+        guard !book.chapters.contains(where: hasText) else { return book }
+        let texts = Dictionary(stored.chapters.filter(hasText).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        guard book.chapters.contains(where: { texts[$0.id] != nil }) else { return book }
+        var result = book
+        for index in result.chapters.indices {
+            guard let chapter = texts[result.chapters[index].id] else { continue }
+            result.chapters[index].rawText = chapter.rawText
+            result.chapters[index].cleanedText = chapter.cleanedText
+            result.chapters[index].summarizedText = result.chapters[index].summarizedText ?? chapter.summarizedText
+        }
+        result.sourceChapters = book.sourceChapters ?? stored.sourceChapters
+        result.rawImportedChapters = book.rawImportedChapters ?? stored.rawImportedChapters
+        result.revoiceBackup = book.revoiceBackup ?? stored.revoiceBackup
+        result.coverImageData = book.coverImageData ?? stored.coverImageData
+        return result
     }
 
     func remove(_ book: BookProject) {

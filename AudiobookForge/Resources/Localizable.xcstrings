@@ -2118,6 +2118,35 @@
         }
       }
     },
+    "25 Hörbücher fertig. Es fehlt nur der Ohrensessel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "25 audiobooks done. Only the armchair is missing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "25 audiolibros listos. Solo falta el sillón."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "25 livres audio terminés. Il ne manque que le fauteuil."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "25 audiolibri pronti. Manca solo la poltrona."
+          }
+        }
+      }
+    },
     "3 Vorschläge erzeugen": {
       "extractionState": "manual",
       "localizations": {
@@ -3713,6 +3742,35 @@
         }
       }
     },
+    "Ambiente-Szenen und Bibliothek: grob gepixelt oder feiner mit mehr Details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambient scenes and library: chunky pixels or finer with more detail."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escenas de ambiente y biblioteca: píxeles gruesos o más finos con más detalle."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scènes d'ambiance et bibliothèque : gros pixels ou plus fin avec plus de détails."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scene d'ambiente e biblioteca: pixel grossi o più fini con più dettagli."
+          }
+        }
+      }
+    },
     "Ambiente: Kaminfeuer, Regen, Gewitter, Meer, Bach, Dschungel": {
       "extractionState": "manual",
       "localizations": {
@@ -3767,6 +3825,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Attivo"
+          }
+        }
+      }
+    },
+    "An den Weihnachtstagen fertig geworden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished over Christmas."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminado en los días de Navidad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé pendant les jours de Noël."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completato nei giorni di Natale."
           }
         }
       }
@@ -5101,6 +5188,35 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Output & Sound"
+          }
+        }
+      }
+    },
+    "Ausgabelänge dem Server überlassen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave output length to the server"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar la longitud de salida al servidor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laisser le serveur fixer la longueur de sortie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lasciare al server la lunghezza dell'output"
           }
         }
       }
@@ -8817,6 +8933,35 @@
         }
       }
     },
+    "Die Szene bleibt ein Standbild, der Klang läuft weiter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scene stays a still picture; the sound keeps playing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La escena queda como imagen fija; el sonido sigue"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La scène reste une image fixe, le son continue"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La scena resta un'immagine fissa, il suono continua"
+          }
+        }
+      }
+    },
     "Die fertige Audiodatei und die Kapiteldateien sind nicht erreichbar. Ist das Ausgabe-Volume verbunden?": {
       "extractionState": "manual",
       "localizations": {
@@ -9132,6 +9277,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tipo di documento per le nuove importazioni: «Paper» solo per articoli scientifici."
+          }
+        }
+      }
+    },
+    "Drei Hörbücher aus derselben Feder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Three audiobooks by the same author."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tres audiolibros de la misma pluma."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trois livres audio de la même plume."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tre audiolibri della stessa penna."
           }
         }
       }
@@ -9886,6 +10060,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Un audiolibro di oltre 20 ore."
+          }
+        }
+      }
+    },
+    "Ein Hörbuch unter zehn Minuten. Kurz und stark.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An audiobook under ten minutes. Short and strong."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un audiolibro de menos de diez minutos. Corto e intenso."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un livre audio de moins de dix minutes. Court et corsé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un audiolibro sotto i dieci minuti. Corto e forte."
           }
         }
       }
@@ -12210,6 +12413,35 @@
         }
       }
     },
+    "Espresso": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espresso"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espresso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expresso"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espresso"
+          }
+        }
+      }
+    },
     "Etwas zu lesen, während die Werkstatt arbeitet.": {
       "extractionState": "manual",
       "localizations": {
@@ -12380,6 +12612,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Motore di riserva, modelli, download e worker paralleli"
+          }
+        }
+      }
+    },
+    "Fanclub": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fan club"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Club de fans"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fan-club"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fan club"
           }
         }
       }
@@ -12931,6 +13192,64 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Type freely or pick via “Fetch models”"
+          }
+        }
+      }
+    },
+    "Frohes Fest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happy holidays"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Felices fiestas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joyeuses fêtes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buone feste"
+          }
+        }
+      }
+    },
+    "Früher Vogel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Early bird"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A quien madruga"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lève-tôt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chi dorme non piglia pesci"
           }
         }
       }
@@ -14733,6 +15052,35 @@
         }
       }
     },
+    "Hoch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Élevé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alto"
+          }
+        }
+      }
+    },
     "Hohe Qualität (24 Schichten)": {
       "extractionState": "manual",
       "localizations": {
@@ -14961,6 +15309,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Accarezza il cane"
+          }
+        }
+      }
+    },
+    "Hundert Stunden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A hundred hours"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cien horas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cent heures"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cento ore"
           }
         }
       }
@@ -15222,6 +15599,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Audiolibri in tre lingue."
+          }
+        }
+      }
+    },
+    "Hörbücher mit fünf verschiedenen Stimmen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiobooks with five different voices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiolibros con cinco voces distintas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des livres audio avec cinq voix différentes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audiolibri con cinque voci diverse."
           }
         }
       }
@@ -19717,6 +20123,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scarica"
+          }
+        }
+      }
+    },
+    "Lange Zusammenfassungen können dann abgeschnitten werden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long summaries may then be cut off."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los resúmenes largos pueden quedar cortados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les longs résumés risquent alors d'être coupés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I riassunti lunghi potrebbero risultare troncati."
           }
         }
       }
@@ -25782,6 +26217,35 @@
         }
       }
     },
+    "Niedrig": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bajo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bas"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basso"
+          }
+        }
+      }
+    },
     "Noch den Nutzungsbedingungen des Modells zustimmen (einmal je Konto), dann hier erneut prüfen.": {
       "extractionState": "manual",
       "localizations": {
@@ -26474,6 +26938,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Correggi preset del server palesemente errati (ad es. top P 95 → 0,95)"
+          }
+        }
+      }
+    },
+    "Ohne Animation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without animation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin animación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sans animation"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senza animazione"
           }
         }
       }
@@ -28044,6 +28537,35 @@
         }
       }
     },
+    "Pixel-Detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pixel detail"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalle de píxeles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détail des pixels"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dettaglio pixel"
+          }
+        }
+      }
+    },
     "Pixel-Modus": {
       "extractionState": "manual",
       "localizations": {
@@ -28591,6 +29113,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adotta il preset come valori propri"
+          }
+        }
+      }
+    },
+    "Privatbibliothek": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private library"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biblioteca privada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothèque privée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biblioteca privata"
           }
         }
       }
@@ -29374,6 +29925,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Amplia lo scaffale: aggiungi o togli file per gli oggetti"
+          }
+        }
+      }
+    },
+    "Regalmeter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf metre"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un metro de estante"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un mètre de rayon"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un metro di scaffale"
           }
         }
       }
@@ -32477,6 +33057,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Galleria delle voci"
+          }
+        }
+      }
+    },
+    "Stimmenvielfalt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Many voices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coro de voces"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À plusieurs voix"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coro di voci"
           }
         }
       }
@@ -37295,6 +37904,35 @@
         }
       }
     },
+    "Zehn Hörbücher fertiggestellt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished ten audiobooks."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diez audiolibros terminados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dix livres audio terminés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieci audiolibri completati."
+          }
+        }
+      }
+    },
     "Zeichen": {
       "extractionState": "manual",
       "localizations": {
@@ -38223,6 +38861,35 @@
         }
       }
     },
+    "Zusammen 100 Stunden Hörbuch. Gute Ohren!": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 hours of audiobooks in total. Good ears!"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 horas de audiolibros en total. ¡Buen oído!"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 heures de livres audio au total. Bonnes oreilles !"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "100 ore di audiolibri in totale. Che orecchie!"
+          }
+        }
+      }
+    },
     "Zusammen mit der Sprachausgabe unter „Leistung“ eingestellt.": {
       "extractionState": "manual",
       "localizations": {
@@ -38683,6 +39350,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "L'app ha bisogno di due strumenti sul tuo Mac."
+          }
+        }
+      }
+    },
+    "Zwischen 5 und 8 Uhr morgens fertig geworden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished between 5 and 8 in the morning."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminado entre las 5 y las 8 de la mañana."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé entre 5 et 8 heures du matin."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completato tra le 5 e le 8 del mattino."
           }
         }
       }

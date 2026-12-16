@@ -94,6 +94,9 @@ final class PowerMonitor {
     /// on another Space, hidden). Decorative animations stop then: a
     /// SwiftUI TimelineView keeps ticking in an invisible window.
     private(set) var appVisible = true
+    /// True while the app is in front (the active app). The ambient scene
+    /// only moves then — in the background nobody watches it.
+    private(set) var appActive = true
     @ObservationIgnored private var runLoopSource: CFRunLoopSource?
 
     private init() {
@@ -113,6 +116,16 @@ final class PowerMonitor {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { PowerMonitor.shared.refreshVisibility() }
         }
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { PowerMonitor.shared.refreshActivity() }
+            }
+        }
+    }
+
+    func refreshActivity() {
+        let active = NSApp?.isActive ?? true
+        if appActive != active { appActive = active }
     }
 
     func refreshVisibility() {

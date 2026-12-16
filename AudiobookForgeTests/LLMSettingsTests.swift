@@ -21,7 +21,7 @@ final class LLMSettingsTests: XCTestCase {
     func testLegacySamplingKeysAreIgnored() throws {
         let data = Data(#"{"llmTemperature":0.9,"llmTopP":1.0,"llmTopK":40,"llmProvider":"omlx","omlxModel":"m"}"#.utf8)
         let settings = try JSONDecoder().decode(AppSettings.self, from: data)
-        XCTAssertEqual(settings.omlxGeneration.temperature, 0.4, "legacy 0.9 ignored, app default applies")
+        XCTAssertNil(settings.omlxGeneration.temperature, "legacy 0.9 ignored, server preset applies")
         XCTAssertNil(settings.omlxGeneration.topP)
         XCTAssertNil(settings.omlxGeneration.topK)
         XCTAssertEqual(settings.activeLLMModel, "m")
@@ -30,18 +30,23 @@ final class LLMSettingsTests: XCTestCase {
     func testUnsetOptionsAreNotSentSoServerPresetApplies() {
         var settings = AppSettings()
         settings.omlxModel = "any-future-model"
-        XCTAssertEqual(settings.omlxGeneration.temperature, 0.4, "app default override")
-        settings.omlxGeneration.temperature = nil
         let body = LLMClient(settings: settings).requestBody(messages: [], model: "any-future-model", purpose: .summary, inputCharacters: 30_000, contextWindow: nil)
         for key in ["temperature", "top_p", "top_k", "min_p", "presence_penalty", "repetition_penalty", "seed"] {
             XCTAssertNil(body[key], "\(key) should not be sent when not overridden")
         }
-        // Default: thinking off via the generic template switch, no budget.
-        XCTAssertEqual((body["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"], false)
+        // Default: the server decides about thinking, no budget either.
+        XCTAssertNil(body["chat_template_kwargs"])
         XCTAssertNil(body["thinking_budget"])
+        XCTAssertNil(body["reasoning_effort"])
         // Automatic output allowance: 30k chars ≈ 10k tokens → 125% = 12 500
-        // (60 % cut off a third of EN→DE answers, measured on oMLX).
-        XCTAssertEqual(body["max_tokens"] as? Int, 12_500)
+        // (60 % cut off a third of EN→DE answers, measured on oMLX), plus
+        // room for a model that thinks on its own.
+        XCTAssertEqual(body["max_tokens"] as? Int, 12_500 + 16_384)
+
+        settings.omlxGeneration.thinkingMode = .off
+        let quick = LLMClient(settings: settings).requestBody(messages: [], model: "any-future-model", purpose: .summary, inputCharacters: 30_000, contextWindow: nil)
+        XCTAssertEqual((quick["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"], false)
+        XCTAssertEqual(quick["max_tokens"] as? Int, 12_500)
     }
 
     func testOverridesAndThinkingAreSent() {
@@ -65,10 +70,71 @@ final class LLMSettingsTests: XCTestCase {
     func testModelDefaultThinkingSendsNoSwitch() {
         var settings = AppSettings()
         settings.omlxGeneration.thinkingMode = .modelDefault
-        settings.omlxGeneration.thinkingBudgetTokens = 0
+        settings.omlxGeneration.thinkingBudgetTokens = 4096 // only applies when thinking is on
         let body = LLMClient(settings: settings).requestBody(messages: [], model: "m", purpose: .summary, inputCharacters: 3_000, contextWindow: nil)
         XCTAssertNil(body["chat_template_kwargs"])
         XCTAssertNil(body["thinking_budget"])
+    }
+
+    /// With everything left to the server, the request carries only what a chat request needs.
+    func testServerDefaultsSendOnlyRequiredFields() throws {
+        for provider in [LLMProviderID.omlx, .lmStudio, .custom] {
+            var settings = AppSettings()
+            settings.llmProvider = provider
+            settings.activeGenerationOptions.usesServerMaxTokens = true
+            let client = LLMClient(settings: settings, serverPreset: nil)
+            let body = client.requestBody(messages: [], model: "m", purpose: .summary, inputCharacters: 30_000, contextWindow: 32_768)
+            XCTAssertEqual(Set(body.keys), ["model", "messages", "stream"], provider.rawValue)
+
+            let copy = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+            XCTAssertTrue(copy.activeGenerationOptions.usesServerMaxTokens)
+            settings.activeGenerationOptions.maxOutputTokens = 900
+            let limited = LLMClient(settings: settings, serverPreset: nil).requestBody(messages: [], model: "m", purpose: .summary, inputCharacters: 30_000, contextWindow: nil)
+            XCTAssertEqual(limited["max_tokens"] as? Int, 900, "own value wins")
+        }
+    }
+
+    /// Values saved by earlier versions stay as they are.
+    func testSavedOverridesSurviveNewDefaults() throws {
+        let data = Data(#"{"llmProvider":"omlx","omlxGeneration":{"temperature":0.4,"thinkingMode":"off","thinkingBudgetTokens":4096,"reasoningEffort":""}}"#.utf8)
+        let options = try JSONDecoder().decode(AppSettings.self, from: data).omlxGeneration
+        XCTAssertEqual(options.temperature, 0.4)
+        XCTAssertEqual(options.thinkingMode, .off)
+        XCTAssertFalse(options.usesServerMaxTokens)
+    }
+
+    // MARK: Servers that reject a parameter
+
+    private func complete(rejecting keys: Set<String>) async throws -> LLMCompletion {
+        PickyServer.reset(rejecting: keys)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PickyServer.self]
+        var settings = AppSettings()
+        settings.omlxBaseURL = "http://picky.test/v1"
+        settings.omlxGeneration.topK = 20
+        return try await LLMClient(settings: settings, serverPreset: nil)
+            .complete(system: "s", user: "u", purpose: .summary, inputCharacters: 100, contextWindow: nil, model: "m", session: URLSession(configuration: configuration))
+    }
+
+    func testRejectedParametersAreDroppedOnce() async throws {
+        let answer = try await complete(rejecting: ["top_k"])
+        XCTAssertEqual(answer.content, "ok")
+        XCTAssertEqual(PickyServer.requests.count, 2)
+        XCTAssertEqual(PickyServer.requests.last, ["model", "messages", "stream"])
+
+        _ = try await complete(rejecting: [])
+        XCTAssertEqual(PickyServer.requests.count, 1, "accepted requests are sent once")
+        XCTAssertTrue(PickyServer.requests[0].contains("top_k"), "own values still reach the server")
+    }
+
+    func testInvalidRequestIsReportedAfterOneRetry() async {
+        do {
+            _ = try await complete(rejecting: ["messages"])
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue("\(error)".contains("422"), "\(error)")
+        }
+        XCTAssertEqual(PickyServer.requests.count, 2)
     }
 
     func testVisionUsesItsOwnThinkingMode() {
@@ -98,6 +164,7 @@ final class LLMSettingsTests: XCTestCase {
 
     func testContextWindowCapsSummarizationBudget() {
         var settings = AppSettings()
+        settings.omlxGeneration.thinkingMode = .off
         settings.paperTuning.summarizationChunkCharacterBudget = 75_000
         XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: nil), 75_000)
         XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 262_144), 75_000)
@@ -105,6 +172,9 @@ final class LLMSettingsTests: XCTestCase {
         XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 16_384), 19_797)
         settings.llmContextLimitTokens = 16_384
         XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 262_144), 19_797)
+        // The server decides about thinking: a quarter of the window stays free, (16384-4096-1536)/2.25 = 4778 tokens
+        settings.omlxGeneration.thinkingMode = .modelDefault
+        XCTAssertEqual(settings.effectiveSummarizationBudget(for: .paper, contextWindow: 262_144), 14_334)
     }
 
     func testStripReasoning() {
@@ -213,5 +283,38 @@ final class LLMSettingsTests: XCTestCase {
         } else {
             XCTAssertNil(OMLXLifecycleManager.cliURL)
         }
+    }
+}
+
+/// Answers "ok" unless the request carries one of the rejected fields.
+private final class PickyServer: URLProtocol {
+    nonisolated(unsafe) static var requests: [Set<String>] = []
+    nonisolated(unsafe) private static var rejected: Set<String> = []
+
+    static func reset(rejecting keys: Set<String>) { requests = []; rejected = keys }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        var data = request.httpBody ?? Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4_096)
+            while true {
+                let count = stream.read(&buffer, maxLength: buffer.count)
+                guard count > 0 else { break }
+                data.append(buffer, count: count)
+            }
+        }
+        let keys = Set(((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]).keys)
+        Self.requests.append(keys)
+        let isRejected = !keys.isDisjoint(with: Self.rejected)
+        let body = isRejected ? #"{"detail":"unknown field"}"# : #"{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}"#
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: isRejected ? 422 : 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 }

@@ -650,6 +650,18 @@ private struct BookRow: View {
     @Environment(PipelineController.self) private var pipelineController
     @Environment(PlaybackSession.self) private var playback
     let book: BookProject
+    /// Two versions of a book count as equal, so the row would not notice a
+    /// change. What it shows is therefore handed over on its own.
+    private let status: BookProjectStatus
+    private let title: String
+    private let author: String
+
+    init(book: BookProject) {
+        self.book = book
+        status = book.status
+        title = book.title
+        author = book.author
+    }
 
     private var isRunning: Bool { pipelineController.isRunning(book.id) }
     private var progress: RunProgress? { pipelineController.progress[book.id] }
@@ -661,10 +673,10 @@ private struct BookRow: View {
         HStack(spacing: 10) {
             BookCoverView(book: book, width: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(book.title)
+                Text(title)
                     .flowFont(.body)
                     .lineLimit(1)
-                    .help(book.title)
+                    .help(title)
                 subtitle
             }
             Spacer(minLength: 4)
@@ -685,7 +697,7 @@ private struct BookRow: View {
                 .flowFont(.caption)
                 .foregroundStyle(.secondary)
         } else {
-            switch book.status {
+            switch status {
             case .needsReview:
                 Text("Bereit zur Prüfung").flowFont(.caption).foregroundStyle(.tint)
             case .paused:
@@ -693,8 +705,8 @@ private struct BookRow: View {
             case .failed:
                 Text("Fehlgeschlagen").flowFont(.caption).foregroundStyle(.red)
             default:
-                if !book.author.isEmpty {
-                    Text(book.author)
+                if !author.isEmpty {
+                    Text(author)
                         .flowFont(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -712,9 +724,9 @@ private struct BookRow: View {
             Image(systemName: "speaker.wave.2.fill")
                 .foregroundStyle(.tint)
                 .flowFont(.caption)
-        } else if book.status == .failed {
+        } else if status == .failed {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).flowFont(.caption)
-        } else if book.status == .paused {
+        } else if status == .paused {
             Image(systemName: "pause.circle.fill").foregroundStyle(.orange).flowFont(.caption)
         }
     }

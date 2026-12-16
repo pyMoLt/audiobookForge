@@ -164,9 +164,10 @@ enum ChapterAudioCleanup {
         let candidates = libraryStore.books.filter {
             $0.status == .completed && $0.outputFormat != .mp3Chapters
         }
-        for book in candidates {
-            let savings = ChapterAudioStore.chapterAudioSizeBytes(bookID: book.id, root: chapterAudioRoot)
-            guard savings > 0 else { continue }
+        for candidate in candidates {
+            let savings = ChapterAudioStore.chapterAudioSizeBytes(bookID: candidate.id, root: chapterAudioRoot)
+            // By its ID: entries of `books` do not carry their texts yet.
+            guard savings > 0, let book = libraryStore.book(id: candidate.id) else { continue }
             guard let packagedURL = book.packagedAudio?.url ?? ChapterAudioMigrationOffer.packagedOutputURL(for: book) else { continue }
 
             guard let result = await releaseChapterAudio(book: book, packagedURL: packagedURL, ffmpeg: ffmpeg,

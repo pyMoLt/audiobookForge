@@ -1236,43 +1236,13 @@ struct BookSpine: View {
                     NotificationCenter.default.post(name: .openRevoice, object: book.id)
                 }
             }
-            if let shelving { shelvingMenu(shelving) }
+            if let shelving { ShelvingMenuItems(shelving: shelving) }
             if let onDelete {
                 Divider()
                 Button("Aus Bibliothek entfernen", systemImage: "trash", role: .destructive) {
                     onDelete(book)
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private func shelvingMenu(_ shelving: SpineShelving) -> some View {
-        Divider()
-        if let suggestion = shelving.suggestion {
-            Button {
-                shelving.onShelve(nil)
-            } label: {
-                Label(String(format: L("Einsortieren: %@"), suggestion.title), systemImage: "checkmark.circle")
-            }
-        }
-        Menu {
-            ForEach(shelving.targets) { target in
-                Button {
-                    shelving.onShelve(target)
-                } label: {
-                    Label(target.title, systemImage: target.systemImage)
-                }
-            }
-            if let onNew = shelving.onNewCompartment {
-                Divider()
-                Button("Neues Fach …", systemImage: "folder.badge.plus", action: onNew)
-            }
-        } label: {
-            Label("Einsortieren in", systemImage: "tray.and.arrow.down")
-        }
-        if let back = shelving.onBackToDesk {
-            Button("Zurück zum Tresen", systemImage: "tray.and.arrow.up", action: back)
         }
     }
 
@@ -1598,13 +1568,15 @@ struct ShelfCat: NSViewRepresentable {
     /// The round is over: plan the next one (new targets).
     var onCycleEnd: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Settings → Appearance → Pixel-Detail.
+    @AppStorage(PixelDetail.key) private var pixelDetail: PixelDetail = .low
 
     func makeNSView(context: Context) -> ShelfCatView { ShelfCatView() }
 
     func updateNSView(_ view: ShelfCatView, context: Context) {
         view.onDrop = onDrop
         view.onCycleEnd = onCycleEnd
-        view.configure(routine: routine, animated: !reduceMotion && energyAnimates)
+        view.configure(routine: routine, animated: !reduceMotion && energyAnimates, detail: pixelDetail)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ShelfCatView, context: Context) -> CGSize? {
@@ -1615,6 +1587,19 @@ struct ShelfCat: NSViewRepresentable {
 final class ShelfCatView: NSView {
     private let cat = CALayer()
     private var configured: (ShelfCatRoutine, Bool)?
+    private var detail: PixelDetail = .low
+
+    /// The sprite sheet: shelf_cat.png, or its detailed 2× redraw (same
+    /// frames, so `contentsRect` stays the same).
+    @MainActor private static var detailedSheet: CGImage?
+    @MainActor static func sheet(_ detail: PixelDetail) -> CGImage? {
+        let low = PixelSceneSupport.image("shelf_cat")
+        guard detail == .high, let low else { return low }
+        if let detailedSheet { return detailedSheet }
+        let image = PixelKit.layer(from: low).map { PixelKit.cgImage(PixelKit.detailedShelfCat($0), scale: 1) }
+        detailedSheet = image
+        return image
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1691,7 +1676,11 @@ final class ShelfCatView: NSView {
         }
     }
 
-    func configure(routine: ShelfCatRoutine, animated: Bool) {
+    func configure(routine: ShelfCatRoutine, animated: Bool, detail: PixelDetail = .low) {
+        if detail != self.detail {
+            self.detail = detail
+            cat.contents = Self.sheet(detail)
+        }
         guard !carrying else { return }
         if let configured, configured.0 == routine, configured.1 == animated { return }
         let landing = configured == nil && cat.animation(forKey: "life") == nil
@@ -1783,6 +1772,41 @@ final class ShelfCatView: NSView {
             hop.duration = 0.35
             hop.isAdditive = true
             cat.add(hop, forKey: "hop")
+        }
+    }
+}
+
+/// The shelving entries of a book's context menu (spines on the shelf and
+/// books on the desk).
+struct ShelvingMenuItems: View {
+    let shelving: SpineShelving
+
+    var body: some View {
+        Divider()
+        if let suggestion = shelving.suggestion {
+            Button {
+                shelving.onShelve(nil)
+            } label: {
+                Label(String(format: L("Einsortieren: %@"), suggestion.title), systemImage: "checkmark.circle")
+            }
+        }
+        Menu {
+            ForEach(shelving.targets) { target in
+                Button {
+                    shelving.onShelve(target)
+                } label: {
+                    Label(target.title, systemImage: target.systemImage)
+                }
+            }
+            if let onNew = shelving.onNewCompartment {
+                Divider()
+                Button("Neues Fach …", systemImage: "folder.badge.plus", action: onNew)
+            }
+        } label: {
+            Label("Einsortieren in", systemImage: "tray.and.arrow.down")
+        }
+        if let back = shelving.onBackToDesk {
+            Button("Zurück zum Tresen", systemImage: "tray.and.arrow.up", action: back)
         }
     }
 }

@@ -166,17 +166,21 @@ struct LLMSettingsTabView: View {
                         }
                     }
                     .buttonStyle(.flowProminent)
+                    .fixedSize()
                     .disabled(isTesting)
-                    if let testResult {
-                        switch testResult {
-                        case .success(let message):
-                            StatusBadge(text: message, systemImage: "checkmark.circle.fill", tint: .green)
-                        case .failure(let message):
-                            StatusBadge(text: message, systemImage: "xmark.circle.fill", tint: .red)
-                        }
+                    if case .success(let message) = testResult {
+                        StatusBadge(text: message, systemImage: "checkmark.circle.fill", tint: .green)
                     }
                 }
                 .padding(.horizontal, 6)
+                // Below the button and in as many lines as it needs: a badge never breaks and would squeeze the button.
+                if case .failure(let message) = testResult {
+                    Label(L(message), systemImage: "xmark.circle.fill")
+                        .flowFont(.caption, weight: .semibold)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
+                }
 
                 schemaBanner
             }
@@ -208,8 +212,10 @@ struct LLMSettingsTabView: View {
                 PillSection("Thinking & Chat-Template", footer: thinkingExplanation) {
                     preserveThinkingRow(binding: generationBinding(\.preserveThinking))
                     if settingsStore.settings.activeGenerationOptions.thinkingMode != .off {
-                        PillRow(title: "Thinking-Budget", subtitle: "0 = unbegrenzt") {
-                            PillStepper(value: generationBinding(\.thinkingBudgetTokens), range: 0...65536, step: 1024, suffix: "Tokens")
+                        if settingsStore.settings.activeGenerationOptions.thinkingMode == .on {
+                            PillRow(title: "Thinking-Budget", subtitle: "0 = unbegrenzt") {
+                                PillStepper(value: generationBinding(\.thinkingBudgetTokens), range: 0...65536, step: 1024, suffix: "Tokens")
+                            }
                         }
                         PillRow(title: "Reasoning-Tiefe", subtitle: "Für Qwen 4 / Reasoning-Modelle (reasoning_effort)") {
                             SegmentedPills(selection: generationBinding(\.reasoningEffort), options: [
@@ -240,7 +246,12 @@ struct LLMSettingsTabView: View {
                     OptionalDoubleRow(title: "Presence Penalty", value: generationBinding(\.presencePenalty), serverValue: serverPreset?.presencePenalty, range: 0...2, step: 0.1)
                     OptionalDoubleRow(title: "Repetition Penalty", value: generationBinding(\.repetitionPenalty), serverValue: serverPreset?.repetitionPenalty, range: 1...2, step: 0.01)
                     OptionalIntRow(title: "Seed", value: generationBinding(\.seed), serverValue: nil, range: 1...999_999, step: 1)
-                    OptionalIntRow(title: "Max. Ausgabetokens", value: generationBinding(\.maxOutputTokens), serverValue: nil, range: 512...131_072, step: 512, defaultLabel: "Automatisch")
+                    OptionalIntRow(title: "Max. Ausgabetokens", value: generationBinding(\.maxOutputTokens), serverValue: nil, range: 512...131_072, step: 512, defaultLabel: settingsStore.settings.activeGenerationOptions.usesServerMaxTokens ? "Modell-Standard" : "Automatisch")
+                    if settingsStore.settings.activeGenerationOptions.maxOutputTokens == nil {
+                        PillRow(title: "Ausgabelänge dem Server überlassen", subtitle: "Lange Zusammenfassungen können dann abgeschnitten werden.") {
+                            PillToggle(isOn: generationBinding(\.usesServerMaxTokens))
+                        }
+                    }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             Button("Preset als Overrides übernehmen") { adoptServerPreset() }
@@ -513,8 +524,10 @@ struct LLMSettingsTabView: View {
                             PillOption(value: "xhigh", label: "xhigh", verbatim: true),
                         ], size: .small)
                     }
-                    PillRow(title: "Thinking-Budget", subtitle: "0 = unbegrenzt") {
-                        PillStepper(value: profile.options.thinkingBudgetTokens, range: 0...65536, step: 1024, suffix: "Tokens")
+                    if current.options.thinkingMode == .on {
+                        PillRow(title: "Thinking-Budget", subtitle: "0 = unbegrenzt") {
+                            PillStepper(value: profile.options.thinkingBudgetTokens, range: 0...65536, step: 1024, suffix: "Tokens")
+                        }
                     }
                 }
                 OptionalDoubleRow(title: "Temperatur", value: profile.options.temperature, serverValue: nil, range: 0...2, step: 0.05)

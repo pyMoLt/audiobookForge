@@ -171,6 +171,27 @@ final class PipelineController {
         return restored
     }
 
+    /// At launch nothing runs yet: a book that was being spoken or was
+    /// waiting when the app quit would look busy forever, and neither
+    /// button would reach it. Paused, it keeps its finished chapters and
+    /// can be resumed or cancelled. Call after `recoverInterruptedRevoicing`.
+    @discardableResult
+    func pauseInterruptedBooks() -> [UUID] {
+        let interrupted = libraryStore.books.filter { book in
+            (book.status == .processing || book.status == .queued)
+                && activeBookID != book.id && !queuedBookIDs.contains(book.id)
+        }.map(\.id)
+        for id in interrupted {
+            // By its ID, which loads the chapter texts: the list above only
+            // knows the metadata, and saving that would erase the texts.
+            guard var book = libraryStore.book(id: id) else { continue }
+            book.status = .paused
+            libraryStore.upsert(book)
+        }
+        if !interrupted.isEmpty { libraryStore.flush() }
+        return interrupted
+    }
+
     /// After a run: commit a finished re-voicing, keep a paused one, put
     /// the previous narration back for anything else.
     private func finishRevoiceIfNeeded(bookID: UUID) {

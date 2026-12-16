@@ -3,6 +3,7 @@ import SwiftUI
 /// Small rewards for using the app, shown as a retro toast.
 enum Achievement: String, CaseIterable, Identifiable, Sendable {
     case firstBook, bookworm, marathon, nightOwl, polyglot, answer42, longNeck, dogLover, secretAgent, konami, librarian
+    case shelfMetre, privateLibrary, hundredHours, espresso, choir, fanClub, earlyBird, festive
 
     var id: String { rawValue }
 
@@ -19,6 +20,14 @@ enum Achievement: String, CaseIterable, Identifiable, Sendable {
         case .secretAgent: return L("Zeitreise nach 1998")
         case .konami: return L("↑↑↓↓←→←→BA")
         case .librarian: return L("Bibliothekskatze")
+        case .shelfMetre: return L("Regalmeter")
+        case .privateLibrary: return L("Privatbibliothek")
+        case .hundredHours: return L("Hundert Stunden")
+        case .espresso: return L("Espresso")
+        case .choir: return L("Stimmenvielfalt")
+        case .fanClub: return L("Fanclub")
+        case .earlyBird: return L("Früher Vogel")
+        case .festive: return L("Frohes Fest")
         }
     }
 
@@ -35,6 +44,14 @@ enum Achievement: String, CaseIterable, Identifiable, Sendable {
         case .secretAgent: return L("Den Pixel-Modus eingeschaltet. Trotz aller Warnungen.")
         case .konami: return L("Den Code eingegeben. Du weißt Bescheid.")
         case .librarian: return L("Zehn Bücher vom Tresen einsortiert. Die Katze ist zufrieden.")
+        case .shelfMetre: return L("Zehn Hörbücher fertiggestellt.")
+        case .privateLibrary: return L("25 Hörbücher fertig. Es fehlt nur der Ohrensessel.")
+        case .hundredHours: return L("Zusammen 100 Stunden Hörbuch. Gute Ohren!")
+        case .espresso: return L("Ein Hörbuch unter zehn Minuten. Kurz und stark.")
+        case .choir: return L("Hörbücher mit fünf verschiedenen Stimmen.")
+        case .fanClub: return L("Drei Hörbücher aus derselben Feder.")
+        case .earlyBird: return L("Zwischen 5 und 8 Uhr morgens fertig geworden.")
+        case .festive: return L("An den Weihnachtstagen fertig geworden.")
         }
     }
 
@@ -51,6 +68,14 @@ enum Achievement: String, CaseIterable, Identifiable, Sendable {
         case .secretAgent: return "square.grid.3x3.fill"
         case .konami: return "gamecontroller.fill"
         case .librarian: return "tray.and.arrow.down.fill"
+        case .shelfMetre: return "square.stack.3d.up.fill"
+        case .privateLibrary: return "building.columns.fill"
+        case .hundredHours: return "hourglass"
+        case .espresso: return "cup.and.saucer.fill"
+        case .choir: return "person.wave.2.fill"
+        case .fanClub: return "heart.fill"
+        case .earlyBird: return "sunrise.fill"
+        case .festive: return "gift.fill"
         }
     }
 
@@ -58,9 +83,21 @@ enum Achievement: String, CaseIterable, Identifiable, Sendable {
     static func earned(by book: BookProject, completedBooks: [BookProject], at date: Date, calendar: Calendar = .current) -> Set<Achievement> {
         var result: Set<Achievement> = [.firstBook]
         if completedBooks.count >= 5 { result.insert(.bookworm) }
-        let seconds = book.chapters.compactMap(\.audioDurationSeconds).reduce(0, +)
+        if completedBooks.count >= 10 { result.insert(.shelfMetre) }
+        if completedBooks.count >= 25 { result.insert(.privateLibrary) }
+        func duration(_ book: BookProject) -> Double { book.chapters.compactMap(\.audioDurationSeconds).reduce(0, +) }
+        let seconds = duration(book)
         if seconds >= 20 * 3600 { result.insert(.marathon) }
-        if calendar.component(.hour, from: date) < 5 { result.insert(.nightOwl) }
+        if seconds > 0, seconds < 600 { result.insert(.espresso) }
+        if completedBooks.map(duration).reduce(0, +) >= 100 * 3600 { result.insert(.hundredHours) }
+        let hour = calendar.component(.hour, from: date)
+        if hour < 5 { result.insert(.nightOwl) }
+        if (5..<8).contains(hour) { result.insert(.earlyBird) }
+        if calendar.component(.month, from: date) == 12, (24...26).contains(calendar.component(.day, from: date)) { result.insert(.festive) }
+        if Set(completedBooks.map { "\($0.engineID.rawValue)/\($0.voice)" }).count >= 5 { result.insert(.choir) }
+        func authorName(_ book: BookProject) -> String { book.author.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        let author = authorName(book)
+        if !author.isEmpty, completedBooks.filter({ authorName($0) == author }).count >= 3 { result.insert(.fanClub) }
         if Set(completedBooks.map { String($0.languageCode.prefix(2)) }).count >= 3 { result.insert(.polyglot) }
         if book.chapters.count == 42 { result.insert(.answer42) }
         if book.chapters.count > 500 { result.insert(.longNeck) }

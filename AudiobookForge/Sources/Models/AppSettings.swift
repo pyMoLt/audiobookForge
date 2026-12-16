@@ -581,12 +581,12 @@ struct AppSettings: Codable, Sendable, Equatable {
     var customLLMBaseURL: String = LLMProviderID.custom.defaultBaseURL
     var customLLMModel: String = ""
     /// Per-provider generation overrides; nil fields = server/model preset.
-    /// Temperature 0.4 overrides the model preset by default (measured): at the preset's 0.7 the same paper came back with 4 vs.
-    /// 9 chapters between runs; lower is more stable for condensing.
-    /// Everything else stays on the server/model preset.
-    var omlxGeneration = AppSettings.defaultGenerationOptions
-    var lmStudioGeneration = AppSettings.defaultGenerationOptions
-    var customLLMGeneration = AppSettings.defaultGenerationOptions
+    /// Nothing is overridden by default: the server decides until the user
+    /// sets a value. (For condensing, a temperature around 0.4 was measured
+    /// to be more stable between runs than 0.7.)
+    var omlxGeneration = LLMGenerationOptions()
+    var lmStudioGeneration = LLMGenerationOptions()
+    var customLLMGeneration = LLMGenerationOptions()
     /// Optional per-model generation overrides keyed by `"<provider>:<modelID>"`.
     /// When present for the active model, takes precedence over the provider default.
     var llmPerModelGeneration: [String: LLMGenerationOptions] = [:]
@@ -597,11 +597,6 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// over a matching schema profile.
     var llmSchemaOptOutModels: [String] = []
 
-    static var defaultGenerationOptions: LLMGenerationOptions {
-        var options = LLMGenerationOptions()
-        options.temperature = 0.4
-        return options
-    }
     /// Concurrent summarization calls. oMLX batches concurrent requests
     /// (continuous batching), so 2 noticeably raises throughput for books
     /// with many chapters; LM Studio serializes, so 1 there.
@@ -852,7 +847,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         let window = llmContextLimitTokens > 0 ? llmContextLimitTokens : (contextWindow ?? 0)
         guard window > 0 else { return configured }
         let options = activeGenerationOptions
-        let thinkingReserve = options.thinkingMode == .off ? 0 : (options.effectiveThinkingBudget ?? 16384)
+        let thinkingReserve = options.thinkingReserve(contextWindow: window)
         // input + ratio*input (summary) + thinking + prompt overhead <= window
         let inputTokens = max(500, Int(Double(window - thinkingReserve - 1536) / (1 + LLMClient.outputAllowanceRatio)))
         return min(configured, inputTokens * 3)

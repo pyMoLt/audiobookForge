@@ -34,8 +34,8 @@ let project = Project(
             deploymentTargets: .macOS("26.0"),
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "AudiobookForge",
-                "CFBundleShortVersionString": "5.1.0",
-                "CFBundleVersion": "6",
+                "CFBundleShortVersionString": "5.2.0",
+                "CFBundleVersion": "7",
                 "CFBundleIconFile": "AppIcon",
                 "CFBundleIconName": "AppIcon",
                 "LSMinimumSystemVersion": "26.0",
@@ -45,7 +45,7 @@ let project = Project(
                 "NSMicrophoneUsageDescription": "Aufnehmen einer eigenen Stimme für das Stimmklonen (optional).",
             ]),
             sources: ["AudiobookForge/Sources/**"],
-            resources: ["AudiobookForge/Resources/**"],
+            resources: [.glob(pattern: "AudiobookForge/Resources/**", excluding: ["AudiobookForge/Resources/**/__pycache__/**"])],
             copyFiles: [
                 // Core ML exporter for Phonon (see Helpers/README.md), next to
                 // the app binary and signed with it.

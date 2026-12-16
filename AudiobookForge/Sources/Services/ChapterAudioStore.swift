@@ -154,8 +154,10 @@ enum ChapterAudioStore {
     /// audioDurationSeconds) via the library store.
     static func migrateLegacyChapterAudio(libraryStore: LibraryStore, settings: AppSettings, root: URL = AppPaths.chapterAudioRoot) async {
         let books = libraryStore.books
-        for var book in books {
-            guard book.chapters.contains(where: { $0.audioFileURL?.pathExtension.lowercased() == "wav" }) else { continue }
+        for entry in books {
+            // By its ID: entries of `books` do not carry their texts yet.
+            guard entry.chapters.contains(where: { $0.audioFileURL?.pathExtension.lowercased() == "wav" }),
+                  var book = libraryStore.book(id: entry.id) else { continue }
 
             let bookID = book.id
             let format = book.outputFormat
