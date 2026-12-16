@@ -216,7 +216,7 @@ struct ReaderPane: View {
         .background { paper }
         .background {
             if playerHasThisBook {
-                PlaybackTracker(coordinator: coordinator, layout: layout, chapter: $playingChapter, sentence: $spokenIndex)
+                PlaybackTracker(coordinator: coordinator, clock: coordinator.clock, layout: layout, chapter: $playingChapter, sentence: $spokenIndex)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
@@ -232,13 +232,14 @@ struct ReaderPane: View {
         }
     }
 
-    /// Warm paper, a soft spine shadow on the left edge.
+    /// Warm paper, a soft spine shadow on the left edge. Opaque: the paper tint covered 86–90 % anyway, yet the material
+    /// below it re-blurred the whole page on every frame of an ambient
+    /// scene or background drift behind it.
     private var paper: some View {
         ZStack(alignment: .leading) {
-            Rectangle().fill(.regularMaterial)
             Rectangle().fill(colorScheme == .dark
-                             ? Color(red: 0.11, green: 0.105, blue: 0.10).opacity(0.86)
-                             : Color(red: 0.995, green: 0.985, blue: 0.962).opacity(0.9))
+                             ? Color(red: 0.105, green: 0.10, blue: 0.095)
+                             : Color(red: 0.99, green: 0.98, blue: 0.957))
             LinearGradient(colors: [Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08), .clear], startPoint: .leading, endPoint: .trailing)
                 .frame(width: 26)
         }
@@ -416,9 +417,11 @@ struct ReaderPane: View {
     }
 }
 
-/// Watches the playback clock (4 Hz) and forwards only meaningful changes.
+/// Watches the playback clock (1 Hz) and the spoken segment, and forwards
+/// only meaningful changes.
 private struct PlaybackTracker: View {
     @ObservedObject var coordinator: AudioPlayerCoordinator
+    @ObservedObject var clock: PlaybackClock
     let layout: ReaderLayout
     @Binding var chapter: Int
     @Binding var sentence: Int?
@@ -429,7 +432,10 @@ private struct PlaybackTracker: View {
             .onChange(of: coordinator.currentChapterIndex, initial: true) { _, value in
                 if chapter != value { chapter = value }
             }
-            .onChange(of: coordinator.currentTime, initial: true) { _, _ in update() }
+            .onChange(of: clock.time, initial: true) { _, _ in update() }
+            // The clock ticks once per second; sentence changes come from
+            // the coordinator's segment tracking (4 Hz) right away.
+            .onChange(of: coordinator.currentSegmentIndex) { _, _ in update() }
             .onChange(of: layout.segments.count) { _, _ in update() }
     }
 
@@ -593,7 +599,10 @@ struct ChapterListPane: View {
                 }
             }
         }
+        // Opaque like the reading page: a text panel
+        // gains nothing from re-blurring the moving scene behind it.
         .flowSurface(cornerRadius: Theme.Radius.panel)
+        .environment(\.surfaceLevel, .solid)
         .background { ChapterIndexTracker(coordinator: coordinator, chapter: $currentChapter) }
     }
 
@@ -671,7 +680,7 @@ struct ChapterListPane: View {
         }
         .overlay(alignment: .bottomLeading) {
             if isCurrent {
-                ChapterProgressLine(coordinator: coordinator)
+                ChapterProgressLine(coordinator: coordinator, clock: coordinator.clock)
                     .padding(.leading, 42)
                     .padding(.trailing, 12)
                     .padding(.bottom, 2)
@@ -702,6 +711,7 @@ private struct ChapterIndexTracker: View {
 /// Thin progress line under the current chapter (the only part that ticks).
 private struct ChapterProgressLine: View {
     @ObservedObject var coordinator: AudioPlayerCoordinator
+    @ObservedObject var clock: PlaybackClock
     var body: some View {
         FlowProgressBar(fraction: coordinator.chapterDuration > 0 ? coordinator.chapterElapsed / coordinator.chapterDuration : 0, height: 2.5)
     }

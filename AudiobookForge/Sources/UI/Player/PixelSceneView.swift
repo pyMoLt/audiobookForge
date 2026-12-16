@@ -8,7 +8,7 @@ import ImageIO
 ///
 /// Everything that moves is a Core Animation animation (sprite frames via
 /// `contentsRect`, flicker via `opacity`, paths via `position`, particles
-/// via `CAEmitterLayer`), so it runs in the system's render server — the app
+/// via a pooled layer per particle), so it runs in the system's render server — the app
 /// does no per-frame work at all.
 ///
 /// Two views:
@@ -28,10 +28,10 @@ enum PixelSceneSupport {
         return c
     }()
 
-    static func image(_ name: String) -> CGImage? {
-        let key = name as NSString
+    static func image(_ name: String, ext: String = "png") -> CGImage? {
+        let key = "\(name).\(ext)" as NSString
         if let cached = cache.object(forKey: key) { return cached }
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+        guard let url = Bundle.main.url(forResource: name, withExtension: ext),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         cache.setObject(image, forKey: key)
@@ -74,6 +74,82 @@ enum PixelSceneSupport {
             return Double(state % 1_000_000) / 1_000_000
         }
         mutating func range(_ lower: Double, _ upper: Double) -> Double { lower + (upper - lower) * next() }
+    }
+
+    /// Caps every animation under `root` to one shared frame rate. Without a range Core Animation drives the display at
+    /// its full refresh (120 Hz on ProMotion) for as long as an endless
+    /// animation runs, and the window server recomposites the glass above
+    /// the scene every frame. One rate for the whole scene matters: mixed
+    /// rates (10 + 15 + 20 fps) make the display run at a common multiple.
+    static func pace(_ root: CALayer) {
+        var stack = [root]
+        while let layer = stack.popLast() {
+            stack.append(contentsOf: layer.sublayers ?? [])
+            for key in layer.animationKeys() ?? [] {
+                guard let animation = layer.animation(forKey: key)?.copy() as? CAAnimation else { continue }
+                pace(animation)
+                layer.add(animation, forKey: key)
+            }
+        }
+    }
+
+    /// Sets `animation`'s frame-rate range to `frameRate(for:)`.
+    static func pace(_ animation: CAAnimation) {
+        let rate = frameRate(for: animation)
+        animation.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+    }
+
+    /// Explicit frame rate for one animation (overrides `frameRate(for:)`).
+    static let frameRateKey = "abfFrameRate"
+
+    /// One particle of a fixed pool, replacing `CAEmitterLayer`: an emitter is simulated in every display frame and
+    /// can't be paced — six fire sparks cost ~17 % WindowServer CPU. Each
+    /// pooled layer instead runs one long keyframe track through `cycles`
+    /// lives: it appears at a random start, travels and fades, then waits
+    /// invisible (and moves to its next start) for a random gap.
+    static func particleTrack(seed: Int, cycles: Int, life: ClosedRange<Double>, gap: ClosedRange<Double>,
+                              peak: Float, end: Float = 0,
+                              start: (inout Random) -> CGPoint, travel: (inout Random) -> CGVector) -> CAAnimationGroup {
+        var random = Random(seed)
+        var times: [Double] = [], points: [NSValue] = [], opacities: [Float] = []
+        var t = 0.0
+        let first = start(&random)
+        var from = first
+        for cycle in 0..<cycles {
+            let lifetime = random.range(life.lowerBound, life.upperBound)
+            let wait = random.range(gap.lowerBound, gap.upperBound)
+            let move = travel(&random)
+            let to = CGPoint(x: from.x + move.dx, y: from.y + move.dy)
+            let next = cycle == cycles - 1 ? first : start(&random)
+            times += [t, t + lifetime, t + lifetime + 0.01, t + lifetime + wait]
+            points += [from, to, to, next].map { NSValue(point: $0) }
+            opacities += [peak, end, 0, 0]
+            t += lifetime + wait
+            from = next
+        }
+        let keyTimes = times.map { NSNumber(value: $0 / t) }
+        let position = CAKeyframeAnimation(keyPath: "position")
+        position.values = points
+        position.keyTimes = keyTimes
+        let opacity = CAKeyframeAnimation(keyPath: "opacity")
+        opacity.values = opacities
+        opacity.keyTimes = keyTimes
+        let group = CAAnimationGroup()
+        group.animations = [position, opacity]
+        group.duration = t
+        group.repeatCount = .infinity
+        group.beginTime = epoch - random.range(0, t)
+        group.isRemovedOnCompletion = false
+        return group
+    }
+
+    /// The scene's one display rate: pixel sprites step at 8–10 fps, and
+    /// flicker, sparks and drops read fine at 15.
+    static let sceneFrameRate: Float = 15
+
+    /// `frameRateKey` when set, else `sceneFrameRate`.
+    static func frameRate(for animation: CAAnimation) -> Float {
+        (animation.value(forKey: frameRateKey) as? Float) ?? sceneFrameRate
     }
 
     /// Irregular flicker of `opacity` between `low` and `high`; seamless loop.
@@ -250,6 +326,11 @@ final class PixelSceneNSView: NSView {
 
     private func build(scene: AmbientSound, animated: Bool) {
         built = (scene, animated)
+        // Rebuilt on every play/pause (static while nothing is audible):
+        // swap the layers without implicit fades.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         canvas.sublayers?.forEach { $0.removeFromSuperlayer() }
         effects.sublayers?.forEach { $0.removeFromSuperlayer() }
         flashLayers = []; bolts = []
@@ -271,6 +352,7 @@ final class PixelSceneNSView: NSView {
         case .train: buildTrain(layout, animated: animated)
         }
         canvas.addSublayer(effects)
+        if animated { PixelSceneSupport.pace(canvas) }
         needsLayout = true
     }
 
@@ -392,29 +474,26 @@ final class PixelSceneNSView: NSView {
             if animated { light.add(PixelSceneSupport.flicker(duration: duration, low: 0.45, high: 0.95, seed: index + 1), forKey: "flicker") }
             effects.addSublayer(light)
         }
-        // 5. A few sparks rising out of the fire.
+        // 5. A few sparks rising out of the fire (pooled, see particleTrack).
         if animated {
-            let sparks = CAEmitterLayer()
-            sparks.frame = CGRect(origin: .zero, size: canvasSize)
-            sparks.emitterShape = .line
-            sparks.emitterPosition = CGPoint(x: opening[0] + opening[2] / 2, y: flipY(opening[1] + opening[3] * 0.55))
-            sparks.emitterSize = CGSize(width: opening[2] * 0.5, height: 1)
-            let cell = CAEmitterCell()
-            cell.contents = PixelSceneSupport.pixel
-            cell.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-            cell.birthRate = 2.5
-            cell.lifetime = 2.2
-            cell.lifetimeRange = 0.8
-            cell.velocity = 14
-            cell.velocityRange = 6
-            cell.emissionLongitude = .pi / 2
-            cell.emissionRange = 0.5
-            cell.yAcceleration = 2
-            cell.color = CGColor(red: 1, green: 0.72, blue: 0.3, alpha: 1)
-            cell.alphaSpeed = -0.45
-            cell.greenSpeed = -0.25
-            sparks.emitterCells = [cell]
-            effects.addSublayer(sparks)
+            let lineX = opening[0] + opening[2] * 0.25, lineWidth = opening[2] * 0.5
+            let lineY = flipY(opening[1] + opening[3] * 0.55)
+            for index in 0..<6 {
+                let spark = CALayer()
+                spark.bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
+                spark.backgroundColor = CGColor(red: 1, green: 0.72, blue: 0.3, alpha: 1)
+                spark.opacity = 0
+                spark.add(PixelSceneSupport.particleTrack(
+                    seed: 700 + index, cycles: 6, life: 1.4...3.0, gap: 0.2...2.0, peak: 1,
+                    start: { random in CGPoint(x: lineX + lineWidth * random.next(), y: lineY) },
+                    travel: { random in
+                        // ~14 px/s upwards, a little sideways (emission ±0.5 rad).
+                        let angle = .pi / 2 + random.range(-0.5, 0.5)
+                        let distance = random.range(20, 40)
+                        return CGVector(dx: cos(angle) * distance, dy: sin(angle) * distance)
+                    }), forKey: "life")
+                effects.addSublayer(spark)
+            }
         }
     }
 
@@ -738,6 +817,7 @@ final class PixelSceneGlowNSView: NSView {
         case .train: if animated { addPassingLamps() }
         case .ocean, .water: break
         }
+        if animated { PixelSceneSupport.pace(root) }
     }
 
     private func radial(_ colours: [CGColor], centre: CGPoint, reach: CGPoint) -> CAGradientLayer {
@@ -765,27 +845,25 @@ final class PixelSceneGlowNSView: NSView {
     /// Raindrops landing on the "glass" in front of the UI and slowly
     /// running down before they fade.
     private func addDrops(animated: Bool, rate: Float) {
-        guard animated else { return }
-        let emitter = CAEmitterLayer()
-        emitter.frame = bounds
-        emitter.emitterShape = .rectangle
-        emitter.emitterMode = .surface
-        emitter.emitterPosition = CGPoint(x: bounds.midX, y: bounds.midY)
-        emitter.emitterSize = bounds.size
-        let cell = CAEmitterCell()
-        cell.contents = PixelSceneSupport.image("scene_drop")
-        cell.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-        cell.scale = artScale * 0.6
-        cell.birthRate = rate * Float(bounds.width * bounds.height / 1_000_000)
-        cell.lifetime = 9
-        cell.lifetimeRange = 3
-        cell.velocity = 3
-        cell.velocityRange = 3
-        cell.emissionLongitude = -.pi / 2
-        cell.yAcceleration = -0.6
-        cell.alphaSpeed = -0.1
-        emitter.emitterCells = [cell]
-        root.addSublayer(emitter)
+        guard animated, let image = PixelSceneSupport.image("scene_drop") else { return }
+        // As many as the old emitter kept alive: rate per megapixel and
+        // second × ~9 s life (pooled, see particleTrack).
+        let alive = Double(rate) * Double(bounds.width * bounds.height) / 1_000_000 * 9
+        let count = min(24, max(3, Int(alive.rounded(.up))))
+        let size = CGSize(width: CGFloat(image.width) * artScale * 0.6, height: CGFloat(image.height) * artScale * 0.6)
+        let area = bounds
+        for index in 0..<count {
+            let drop = CALayer()
+            drop.contents = image
+            drop.magnificationFilter = .nearest
+            drop.bounds = CGRect(origin: .zero, size: size)
+            drop.opacity = 0
+            drop.add(PixelSceneSupport.particleTrack(
+                seed: 900 + index, cycles: 5, life: 6...12, gap: 0.5...6, peak: 1, end: 0.1,
+                start: { random in CGPoint(x: area.minX + area.width * random.next(), y: area.minY + area.height * random.next()) },
+                travel: { random in CGVector(dx: 0, dy: -random.range(8, 60)) }), forKey: "run")
+            root.addSublayer(drop)
+        }
     }
 
     private func addFlash() {

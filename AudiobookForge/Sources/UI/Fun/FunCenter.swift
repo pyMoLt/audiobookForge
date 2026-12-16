@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Small rewards for using the app, shown as a retro toast.
 enum Achievement: String, CaseIterable, Identifiable, Sendable {
-    case firstBook, bookworm, marathon, nightOwl, polyglot, answer42, longNeck, dogLover, secretAgent, konami
+    case firstBook, bookworm, marathon, nightOwl, polyglot, answer42, longNeck, dogLover, secretAgent, konami, librarian
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum Achievement: String, CaseIterable, Identifiable, Sendable {
         case .dogLover: return L("Bester Junge")
         case .secretAgent: return L("Zeitreise nach 1998")
         case .konami: return L("↑↑↓↓←→←→BA")
+        case .librarian: return L("Bibliothekskatze")
         }
     }
 
@@ -33,6 +34,7 @@ enum Achievement: String, CaseIterable, Identifiable, Sendable {
         case .dogLover: return L("Den Hund zehnmal gestreichelt.")
         case .secretAgent: return L("Den Pixel-Modus eingeschaltet. Trotz aller Warnungen.")
         case .konami: return L("Den Code eingegeben. Du weißt Bescheid.")
+        case .librarian: return L("Zehn Bücher vom Tresen einsortiert. Die Katze ist zufrieden.")
         }
     }
 
@@ -48,6 +50,7 @@ enum Achievement: String, CaseIterable, Identifiable, Sendable {
         case .dogLover: return "pawprint.fill"
         case .secretAgent: return "square.grid.3x3.fill"
         case .konami: return "gamecontroller.fill"
+        case .librarian: return "tray.and.arrow.down.fill"
         }
     }
 

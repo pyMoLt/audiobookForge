@@ -57,6 +57,15 @@ struct KokoroEngine: TTSEngine {
         await isReady(voice: settings.defaultVoice(for: id))
     }
 
+    /// The English model's snapshot (weights + all voices) is in the user's
+    /// Hugging Face cache.
+    static func weightsCached(repo: String, hubRoot: URL = EngineInventory.userHubCache) -> Bool {
+        let name = repo.isEmpty ? "mlx-community/Kokoro-82M-bf16" : repo
+        let snapshots = HFCacheJanitor.repoDirectory(name, hubRoot: hubRoot).appendingPathComponent("snapshots", isDirectory: true)
+        let entries = (try? FileManager.default.contentsOfDirectory(at: snapshots, includingPropertiesForKeys: nil)) ?? []
+        return entries.contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent("config.json").path) }
+    }
+
     func isReady(voice: String) async -> Bool {
         guard bridge.isEnvironmentReady() else { return false }
         switch id {
@@ -127,6 +136,11 @@ struct KokoroEngine: TTSEngine {
 
         let process = Process()
         process.executableURL = bridge.pythonExecutableURL
+        // Offline whenever the weights are on disk (German voices always
+        // are: local paths); only a missing English model is downloaded.
+        if isGerman || Self.weightsCached(repo: modelPath) {
+            process.environment = NetworkPolicy.offline()
+        }
         let scriptURL = Bundle.main.url(forResource: "kokoro_bridge", withExtension: "py", subdirectory: "Bridge")
             ?? Bundle.main.url(forResource: "kokoro_bridge", withExtension: "py")
             ?? bridge.bridgeScriptURL

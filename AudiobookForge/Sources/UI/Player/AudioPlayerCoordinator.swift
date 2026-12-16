@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import AVFoundation
 import Combine
@@ -17,6 +18,56 @@ import Combine
 /// (`asset.load(.duration)`) with the chapter-sum as immediate fallback;
 /// before, `item.duration` was read synchronously (still indefinite), the
 /// duration stayed 0 and the scrubber pinned to the right.
+/// The playback clock, split off the coordinator so
+/// only the views that show time re-render, once per second. While no
+/// window of the app is visible the ticks are held back and the latest one
+/// is delivered when a window shows again.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published private(set) var time: Double = 0
+    private var pending: Double?
+    /// Whether a window shows the time (replaceable in tests).
+    var isVisible: () -> Bool = { PlaybackClock.appVisible }
+    nonisolated(unsafe) private var observer: NSObjectProtocol?
+
+    init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flush() }
+        }
+    }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    /// Time is shown in whole seconds, so the views only need a new value
+    /// when the second changes (or on a jump): 1 render per second instead
+    /// of 4. Sentence tracking follows the segment index, not this clock.
+    func publish(_ value: Double) {
+        if isVisible() {
+            pending = nil
+            if value.rounded(.down) != time.rounded(.down) || abs(value - time) >= 1 { time = value }
+        } else {
+            pending = value
+        }
+    }
+
+    private func flush() {
+        guard let pending, isVisible() else { return }
+        self.pending = nil
+        if time != pending { time = pending }
+    }
+
+    /// True while any window of the app is at least partly on screen
+    /// (and outside an app, e.g. in unit tests).
+    static var appVisible: Bool {
+        guard let app = NSApp else { return true }
+        return app.occlusionState.contains(.visible)
+    }
+}
+
 @MainActor
 final class AudioPlayerCoordinator: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var currentChapterIndex: Int = 0
@@ -24,7 +75,14 @@ final class AudioPlayerCoordinator: NSObject, ObservableObject, AVAudioPlayerDel
         didSet { if oldValue != isPlaying { onPlayStateChanged?(isPlaying) } }
     }
     /// Mode-native time: absolute book time (packaged) or chapter time.
-    @Published var currentTime: Double = 0
+    /// Not `@Published`: it changes 4×/s while playing, and every observer
+    /// of the coordinator (menu commands, controls, cover, titles) would
+    /// re-render with it. Views that show time observe `clock` instead.
+    var currentTime: Double = 0 {
+        didSet { clock.publish(currentTime) }
+    }
+    /// The ticking part of the playback state (see `PlaybackClock`).
+    let clock = PlaybackClock()
     /// Mode-native duration: whole book (packaged) or current chapter.
     @Published var duration: Double = 0
     /// The sentence currently being narrated, if segment data exists.
@@ -141,7 +199,7 @@ final class AudioPlayerCoordinator: NSObject, ObservableObject, AVAudioPlayerDel
         currentTime = absoluteTime ?? (packagedChapterStarts.indices.contains(currentChapterIndex) ? packagedChapterStarts[currentChapterIndex] : 0)
 
         periodicTimeObserver = newPlayer.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            forInterval: CMTime(seconds: PowerProfile.current == .saver ? 0.5 : 0.25, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
             MainActor.assumeIsolated {
@@ -344,13 +402,20 @@ final class AudioPlayerCoordinator: NSObject, ObservableObject, AVAudioPlayerDel
 
     private func startTimer() {
         stopTimer()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+        // Energy saver: sentence tracking at 2 Hz is still on time for the
+        // subtitles; otherwise 4 Hz.
+        let interval = PowerProfile.current == .saver ? 0.5 : 0.25
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, let player = self.player, self.packagedPlayer == nil else { return }
                 self.currentTime = player.currentTime
                 self.updateCurrentSegment()
             }
         }
+        // Lets the system batch the wake-ups with other work.
+        timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .default)
+        self.timer = timer
     }
 
     private func stopTimer() {

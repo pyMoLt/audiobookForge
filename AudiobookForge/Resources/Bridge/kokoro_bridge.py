@@ -34,6 +34,42 @@ def derive_lang_code(voice: str) -> str:
     return voice[0] if voice else "a"
 
 
+def resolve_local_model(model: str) -> str:
+    """A cached Hugging Face repo id -> its local snapshot directory.
+
+    mlx-audio's loader calls snapshot_download(), which asks the hub for a
+    newer revision on every start even when the model is cached: on a bad
+    network (lecture hall, train) the chapter then hung. Loading from the
+    snapshot directory never touches the network; voices come from the
+    same snapshot. Only a model that isn't cached yet is downloaded.
+
+    Resolved from the cache layout itself: huggingface_hub refuses a
+    snapshot as "incomplete" offline when files mlx-audio never fetches
+    (README, extra voices) are missing.
+    """
+    if os.path.exists(os.path.expanduser(model)) or "/" not in model:
+        return model
+    hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
+        os.environ.get("HF_HOME") or os.path.expanduser("~/.cache/huggingface"), "hub")
+    repo_dir = os.path.join(hub, "models--" + model.replace("/", "--"))
+    snapshots = os.path.join(repo_dir, "snapshots")
+    candidates = []
+    try:
+        with open(os.path.join(repo_dir, "refs", "main"), "r", encoding="utf-8") as ref:
+            candidates.append(os.path.join(snapshots, ref.read().strip()))
+    except OSError:
+        pass
+    try:
+        others = [os.path.join(snapshots, name) for name in os.listdir(snapshots)]
+        candidates += sorted(others, key=os.path.getmtime, reverse=True)
+    except OSError:
+        pass
+    for candidate in candidates:
+        if os.path.isfile(os.path.join(candidate, "config.json")):
+            return candidate
+    return model
+
+
 def main() -> int:
     # Keep stdout a pure binary PCM stream: save the real fd 1 first, then
     # send every Python-level print()/log (ours and mlx-audio's) to stderr.
@@ -102,7 +138,15 @@ def main() -> int:
         kokoro_pipeline.LANG_CODES.setdefault("g", "de")
 
     try:
-        model = load_model(model_path=args.model)
+        local_model = resolve_local_model(args.model)
+        if local_model != args.model:
+            # The snapshot folder is named by commit hash: keep the repo's
+            # name so mlx-audio still recognises the architecture.
+            from mlx_audio.utils import get_model_name_parts
+
+            model = load_model(model_path=local_model, model_name_parts=get_model_name_parts(args.model))
+        else:
+            model = load_model(model_path=args.model)
     except Exception as exc:  # noqa: BLE001
         protocol(f"ERROR failed to load model '{args.model}': {exc}")
         return 1

@@ -21,8 +21,8 @@ extension EnvironmentValues {
 ///
 /// Behavior:
 /// - Reduce Motion / motion setting → static.
-/// - TimelineView only ticks for visible windows; 3 ticks/s + drawingGroup
-///   keep idle CPU under the 3 % budget (docs/MESSUNGEN.md).
+/// - Ticks once per second, and only while a window is on screen
+///   (`energyAnimates`); covered by an ambient scene it stands still.
 /// - "Subtle" halves the color strength, "Off" shows the plain window color.
 struct FlowBackground: View {
     @Environment(\.energyAnimates) private var energyAnimates
@@ -45,7 +45,9 @@ struct FlowBackground: View {
                 PixelBackdrop(color: accent.baseColor, dark: colorScheme == .dark)
             } else if settingsStore.settings.flowBackgroundEnabled || mood != nil {
                 if motionAllowed && energyAnimates {
-                    TimelineView(.animation(minimumInterval: 1.0 / 3.0)) { context in
+                    // 1 tick/s (was 3): the drift moves ~1 % of the window
+                    // per second, and every tick re-blurs all glass above.
+                    TimelineView(.animation(minimumInterval: 1.0)) { context in
                         mesh(phase: context.date.timeIntervalSinceReferenceDate)
                     }
                 } else {

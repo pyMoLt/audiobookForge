@@ -65,6 +65,14 @@ final class PocketEnvironmentManager: @unchecked Sendable {
         }
     }
 
+    /// A published voice's embedding is in the cache (the native one comes
+    /// with the model; others are fetched the first time they're used).
+    func isVoiceCached(_ name: String, variant: String) -> Bool {
+        snapshots().contains {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent("languages/\(variant)/embeddings/\(name).safetensors").path)
+        }
+    }
+
     func isReady(language: String, highQuality: Bool) -> Bool {
         isEnvironmentReady() && isModelReady(language, highQuality: highQuality)
     }

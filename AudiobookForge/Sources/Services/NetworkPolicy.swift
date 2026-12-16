@@ -20,6 +20,19 @@ enum NetworkPolicy {
         ]
     }
 
+    /// Environment for synthesis processes: the app runs fully local and
+    /// offline, only explicit downloads use the network (user goal). Without these flags Hugging Face / transformers ask the
+    /// hub for a newer revision on every model load — on a bad network a
+    /// Kokoro chapter hung there although the model was on disk.
+    static func offline(_ base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var env = base
+        env["HF_HUB_OFFLINE"] = "1"
+        env["TRANSFORMERS_OFFLINE"] = "1"
+        env["HF_DATASETS_OFFLINE"] = "1"
+        env["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        return env
+    }
+
     /// Keeps values the user set themselves.
     static func applyToChildProcesses() {
         for (key, value) in childProcessEnvironment where ProcessInfo.processInfo.environment[key] == nil {

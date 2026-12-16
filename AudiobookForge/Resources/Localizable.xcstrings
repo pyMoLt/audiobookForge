@@ -668,6 +668,35 @@
         }
       }
     },
+    "%d Bücher warten aufs Einsortieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d books waiting to be shelved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d libros esperan a ser colocados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d livres attendent d'être rangés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d libri aspettano di essere sistemati"
+          }
+        }
+      }
+    },
     "%d GB Höchstgrenze für den gesamten Syntheseprozess.": {
       "extractionState": "manual",
       "localizations": {
@@ -1480,6 +1509,35 @@
         }
       }
     },
+    "+%d weitere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d more"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d autres"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d altri"
+          }
+        }
+      }
+    },
     "0 = aus": {
       "extractionState": "manual",
       "localizations": {
@@ -1737,6 +1795,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 libro"
+          }
+        }
+      }
+    },
+    "1 Buch wartet aufs Einsortieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 book waiting to be shelved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 libro espera a ser colocado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 livre attend d'être rangé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 libro aspetta di essere sistemato"
           }
         }
       }
@@ -3046,6 +3133,35 @@
         }
       }
     },
+    "Alle Gegenstände": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All objects"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los objetos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les objets"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti gli oggetti"
+          }
+        }
+      }
+    },
     "Alle Geschlechter": {
       "extractionState": "manual",
       "localizations": {
@@ -3245,6 +3361,35 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "All voices in the gallery …"
+          }
+        }
+      }
+    },
+    "Alle Vorschläge übernehmen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept all suggestions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceptar todas las sugerencias"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accepter toutes les suggestions"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accetta tutti i suggerimenti"
           }
         }
       }
@@ -4206,6 +4351,35 @@
         }
       }
     },
+    "Auf Wand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la pared"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur le mur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sulla parete"
+          }
+        }
+      }
+    },
     "Auf dem Schreibtisch": {
       "extractionState": "manual",
       "localizations": {
@@ -4318,6 +4492,35 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Clean-up"
+          }
+        }
+      }
+    },
+    "Aufgeklappt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desplegado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplié"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espanso"
           }
         }
       }
@@ -6207,6 +6410,64 @@
         }
       }
     },
+    "Bibliothekskatze": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library cat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gato de biblioteca"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat de bibliothèque"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gatto della biblioteca"
+          }
+        }
+      }
+    },
+    "Bibliotheksleiter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library ladder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escalera de biblioteca"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échelle de bibliothèque"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scala da biblioteca"
+          }
+        }
+      }
+    },
     "Bild": {
       "extractionState": "manual",
       "localizations": {
@@ -7048,6 +7309,35 @@
         }
       }
     },
+    "Buddelschiff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ship in a bottle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barco en botella"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bateau en bouteille"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nave in bottiglia"
+          }
+        }
+      }
+    },
     "Bücher": {
       "extractionState": "manual",
       "localizations": {
@@ -7102,6 +7392,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "I libri restano assegnati."
+          }
+        }
+      }
+    },
+    "Bücher und Fächer bleiben erhalten und stehen weiter unter „Alle“.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Books and compartments are kept and stay under “All”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los libros y compartimentos se conservan y siguen en «Todos»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les livres et compartiments sont conservés et restent sous « Tous »."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libri e vani restano e si trovano sempre in «Tutti»."
           }
         }
       }
@@ -7421,6 +7740,35 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Appearance & Language"
+          }
+        }
+      }
+    },
+    "Das Fach zieht auf die neue Wand um.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The compartment moves to the new wall."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El compartimento pasa a la nueva pared."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le compartiment passe sur le nouveau mur."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il vano passa sulla nuova parete."
           }
         }
       }
@@ -8266,6 +8614,64 @@
         }
       }
     },
+    "Die Bibliothekskatze passt auf, bis alles einsortiert ist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library cat keeps watch until everything is shelved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El gato de la biblioteca vigila hasta que todo esté colocado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le chat de la bibliothèque veille jusqu'à ce que tout soit rangé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il gatto della biblioteca veglia finché tutto è sistemato"
+          }
+        }
+      }
+    },
+    "Die Bibliothekskatze schläft — alles ist einsortiert": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library cat is asleep — everything is shelved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El gato de la biblioteca duerme — todo está colocado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le chat de la bibliothèque dort — tout est rangé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il gatto della biblioteca dorme — tutto è sistemato"
+          }
+        }
+      }
+    },
     "Die Datei (WAV, M4A, MP3 …) wird kopiert — das Original bleibt unverändert. Ideal sind 10–20 Sekunden saubere Sprache ohne Hintergrundgeräusche.": {
       "extractionState": "manual",
       "localizations": {
@@ -8523,6 +8929,35 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Keep this voice"
+          }
+        }
+      }
+    },
+    "Diese Wand ist noch leer: Rechtsklick auf das Schild eines Fachs → „Auf Wand“.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This wall is still empty: right-click a compartment's label → “On wall”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta pared aún está vacía: clic derecho en la etiqueta de un compartimento → «En la pared»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce mur est encore vide : clic droit sur l'étiquette d'un compartiment → « Sur le mur »."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa parete è ancora vuota: clic destro sull'etichetta di un vano → «Sulla parete»."
           }
         }
       }
@@ -9600,6 +10035,35 @@
         }
       }
     },
+    "Eine Wand je Gruppe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One wall per group"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una pared por grupo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un mur par groupe"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una parete per gruppo"
+          }
+        }
+      }
+    },
     "Eine ausdrucksstarke, lebendige männliche Stimme mit warmem Klang für Romane.": {
       "extractionState": "manual",
       "localizations": {
@@ -9741,6 +10205,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regola la struttura di input (%lld sezioni)"
+          }
+        }
+      }
+    },
+    "Eingeklappt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plegado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replié"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compresso"
           }
         }
       }
@@ -10002,6 +10495,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "Assistente di configurazione"
+          }
+        }
+      }
+    },
+    "Einsortieren in": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelve in"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colocar en"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ranger dans"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistema in"
+          }
+        }
+      }
+    },
+    "Einsortieren: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelve: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colocar: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ranger : %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistema: %@"
           }
         }
       }
@@ -12293,6 +12844,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Riprendi"
+          }
+        }
+      }
+    },
+    "Fortsetzung": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continued"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suite"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continua"
           }
         }
       }
@@ -15255,6 +15835,35 @@
         }
       }
     },
+    "Ins Regal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans l'étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nello scaffale"
+          }
+        }
+      }
+    },
     "Ins Regal stellen": {
       "extractionState": "manual",
       "localizations": {
@@ -15686,6 +16295,35 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Each pause varies up or down by up to this amount."
+          }
+        }
+      }
+    },
+    "Jedes Buch in das Fach stellen, das sein Zettel vorschlägt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put each book in the compartment its note suggests"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colocar cada libro en el compartimento que sugiere su nota"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ranger chaque livre dans le compartiment suggéré par sa note"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metti ogni libro nel vano suggerito dal suo biglietto"
           }
         }
       }
@@ -19112,6 +19750,35 @@
         }
       }
     },
+    "Laterne": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lantern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farol"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lanterne"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lanterna"
+          }
+        }
+      }
+    },
     "Laufzeit (kikiri-de, PyTorch)": {
       "extractionState": "manual",
       "localizations": {
@@ -19982,6 +20649,35 @@
         }
       }
     },
+    "Leselampe": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading lamp"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lámpara de lectura"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lampe de lecture"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lampada da lettura"
+          }
+        }
+      }
+    },
     "Lesen": {
       "extractionState": "manual",
       "localizations": {
@@ -20007,6 +20703,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lettura"
+          }
+        }
+      }
+    },
+    "Lichterkette": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fairy lights"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guirnalda de luces"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guirlande lumineuse"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lucine"
           }
         }
       }
@@ -21664,6 +22389,35 @@
         }
       }
     },
+    "Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More books are waiting — “Accept all suggestions” shelves them"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay más libros esperando — «Aceptar todas las sugerencias» los coloca"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D'autres livres attendent — « Accepter toutes les suggestions » les range"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altri libri aspettano — «Accetta tutti i suggerimenti» li sistema"
+          }
+        }
+      }
+    },
     "Mehr Qualität kostet Rechenzeit. Die nötigen Modelle lädst du in der Stimmen-Galerie oder unter Engines & Downloads.": {
       "extractionState": "manual",
       "localizations": {
@@ -21892,6 +22646,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Variazione umana"
+          }
+        }
+      }
+    },
+    "Mikroskop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microscope"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microscopio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microscope"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microscopio"
           }
         }
       }
@@ -23549,6 +24332,35 @@
         }
       }
     },
+    "Name der Wand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la pared"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom du mur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome della parete"
+          }
+        }
+      }
+    },
     "Name des Bereichs": {
       "extractionState": "manual",
       "localizations": {
@@ -24129,6 +24941,35 @@
         }
       }
     },
+    "Neue Bücher automatisch einsortieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelve new books automatically"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colocar libros nuevos automáticamente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ranger automatiquement les nouveaux livres"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistema automaticamente i nuovi libri"
+          }
+        }
+      }
+    },
     "Neue Bücher bekommen automatisch die Stimme ihrer Sprache — pro Buch in der Prüfung änderbar.": {
       "extractionState": "manual",
       "localizations": {
@@ -24154,6 +24995,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "I nuovi libri ricevono automaticamente la voce della loro lingua; modificabile per libro nella revisione."
+          }
+        }
+      }
+    },
+    "Neue Wand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva pared"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau mur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova parete"
+          }
+        }
+      }
+    },
+    "Neue Wand anlegen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a new wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear una pared nueva"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer un nouveau mur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea una nuova parete"
+          }
+        }
+      }
+    },
+    "Neue Wand …": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New wall …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva pared …"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau mur …"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova parete …"
           }
         }
       }
@@ -24386,6 +25314,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Importa nuovo libro…"
+          }
+        }
+      }
+    },
+    "Neues Fach …": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New compartment …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo compartimento …"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau compartiment …"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovo vano …"
           }
         }
       }
@@ -25405,6 +26362,64 @@
         }
       }
     },
+    "Oben aufs Regal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On top"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encima"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dessus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sopra"
+          }
+        }
+      }
+    },
+    "Oben aufs Regal stellen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put on top of the bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poner encima de la estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poser sur l'étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metti sopra lo scaffale"
+          }
+        }
+      }
+    },
     "Obergrenze für lange Sätze in der Hörprobe.": {
       "extractionState": "manual",
       "localizations": {
@@ -26126,6 +27141,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quando la barra dei capitoli non entra più nella finestra, diventa il collo di un cane."
+          }
+        }
+      }
+    },
+    "Passt zu diesem Regal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suits this bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encaja con esta estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Va bien avec cette étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adatto a questo scaffale"
           }
         }
       }
@@ -27319,6 +28363,35 @@
         }
       }
     },
+    "Pokal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trophy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trofeo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trophée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trofeo"
+          }
+        }
+      }
+    },
     "Polyglott": {
       "extractionState": "manual",
       "localizations": {
@@ -28044,6 +29117,35 @@
         }
       }
     },
+    "Radio": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio"
+          }
+        }
+      }
+    },
     "Reasoning-Tiefe": {
       "extractionState": "manual",
       "localizations": {
@@ -28131,6 +29233,151 @@
         }
       }
     },
+    "Regal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scaffale"
+          }
+        }
+      }
+    },
+    "Regal aufklappen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desplegar estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplier l'étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espandi scaffale"
+          }
+        }
+      }
+    },
+    "Regal einklappen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plegar estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replier l'étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprimi scaffale"
+          }
+        }
+      }
+    },
+    "Regal einrichten und dekorieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up and decorate the bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organizar y decorar la estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aménager et décorer l'étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organizza e decora lo scaffale"
+          }
+        }
+      }
+    },
+    "Regal erweitern: Reihen für Gegenstände hinzufügen oder entfernen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extend the bookcase: add or remove rows for objects"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ampliar la estantería: añadir o quitar filas para objetos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrandir l'étagère : ajouter ou retirer des rangées pour les objets"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amplia lo scaffale: aggiungi o togli file per gli oggetti"
+          }
+        }
+      }
+    },
     "Regelt die Lautstärke laufend nach (EBU R128).": {
       "extractionState": "manual",
       "localizations": {
@@ -28214,6 +29461,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pioggia"
+          }
+        }
+      }
+    },
+    "Reihe entfernen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove row"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar fila"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer une rangée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi fila"
+          }
+        }
+      }
+    },
+    "Reihe hinzufügen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add row"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir fila"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter une rangée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi fila"
           }
         }
       }
@@ -28939,6 +30244,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Variazione attorno al valore obiettivo"
+          }
+        }
+      }
+    },
+    "Schädel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skull"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calavera"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crâne"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teschio"
           }
         }
       }
@@ -30596,6 +31930,35 @@
         }
       }
     },
+    "Stethoskop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stethoscope"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estetoscopio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stéthoscope"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stetoscopio"
+          }
+        }
+      }
+    },
     "Steuern Stil, Aufbau und Detailtiefe der KI-Zusammenfassung je Dokumenttyp.": {
       "extractionState": "manual",
       "localizations": {
@@ -31756,6 +33119,35 @@
         }
       }
     },
+    "Teekanne": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teapot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tetera"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Théière"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teiera"
+          }
+        }
+      }
+    },
     "Teilt an Absatzgrenzen in etwa gleich große Kapitel.": {
       "extractionState": "manual",
       "localizations": {
@@ -32742,6 +34134,35 @@
         }
       }
     },
+    "Uhr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clock"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reloj"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horloge"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orologio"
+          }
+        }
+      }
+    },
     "Umbenennen": {
       "extractionState": "manual",
       "localizations": {
@@ -33351,6 +34772,35 @@
         }
       }
     },
+    "Verschieben: an eine andere Stelle, in ein anderes Fach oder oben aufs Regal ziehen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move: drag to another spot, another compartment or onto the bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover: arrastra a otro sitio, a otro compartimento o encima de la estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer : glisser à un autre endroit, dans un autre compartiment ou sur l'étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sposta: trascina in un altro punto, in un altro vano o sopra lo scaffale"
+          }
+        }
+      }
+    },
     "Verschieben: in ein anderes Fach ziehen": {
       "extractionState": "manual",
       "localizations": {
@@ -33695,6 +35145,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Togli dalla pila"
+          }
+        }
+      }
+    },
+    "Von der Wand nehmen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take off the wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar de la pared"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer du mur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Togli dalla parete"
           }
         }
       }
@@ -34134,6 +35613,35 @@
         }
       }
     },
+    "Vorschlag: %@ — ziehen oder Rechtsklick zum Einsortieren": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestion: %@ — drag or right-click to shelve"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugerencia: %@ — arrastra o haz clic derecho para colocar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestion : %@ — glisser ou clic droit pour ranger"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggerimento: %@ — trascina o clic destro per sistemare"
+          }
+        }
+      }
+    },
     "Vorschlagstext übernehmen": {
       "extractionState": "manual",
       "localizations": {
@@ -34275,6 +35783,93 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "VoxCPM2 (OpenBMB): designs voices from a description (\"calm narrator, mid-40s\") and clones your own recordings, 48 kHz sound. No built-in voices. ~4× real time, ~3.2 GB."
+          }
+        }
+      }
+    },
+    "Wand entfernen …": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove wall …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar pared …"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le mur …"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi parete …"
+          }
+        }
+      }
+    },
+    "Wand umbenennen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename wall"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar nombre de la pared"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renommer le mur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rinomina parete"
+          }
+        }
+      }
+    },
+    "Wand „%@“ entfernen?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove wall “%@”?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quitar la pared «%@»?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le mur « %@ » ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovere la parete «%@»?"
           }
         }
       }
@@ -35671,6 +37266,35 @@
         }
       }
     },
+    "Zehn Bücher vom Tresen einsortiert. Die Katze ist zufrieden.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten books shelved from the desk. The cat approves."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diez libros colocados desde el mostrador. El gato está satisfecho."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dix livres rangés depuis le comptoir. Le chat est satisfait."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieci libri sistemati dal bancone. Il gatto è soddisfatto."
+          }
+        }
+      }
+    },
     "Zeichen": {
       "extractionState": "manual",
       "localizations": {
@@ -36483,6 +38107,64 @@
         }
       }
     },
+    "Zurück ins Regal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back into the bookcase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a la estantería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remettre dans l'étagère"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimetti nello scaffale"
+          }
+        }
+      }
+    },
+    "Zurück zum Tresen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the desk"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al mostrador"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour au comptoir"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torna al bancone"
+          }
+        }
+      }
+    },
     "Zurück zur Automatik": {
       "extractionState": "manual",
       "localizations": {
@@ -36943,6 +38625,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stato"
+          }
+        }
+      }
+    },
+    "Zusätzliche Reihen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra rows"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filas adicionales"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rangées supplémentaires"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File aggiuntive"
           }
         }
       }

@@ -79,6 +79,7 @@ struct SupertonicEngine: TTSEngine {
         let parsed = Self.parseVoice(voice)
         let process = Process()
         process.executableURL = bridge.pythonExecutableURL
+        process.environment = NetworkPolicy.offline()
         process.arguments = [
             script.path,
             "--text-file", textURL.path,

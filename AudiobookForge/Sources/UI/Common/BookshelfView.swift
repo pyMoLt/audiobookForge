@@ -131,24 +131,12 @@ struct BookshelfView: View {
     @Environment(LibraryStore.self) private var libraryStore
     @Environment(PipelineController.self) private var pipelineController
     @Environment(PlaybackSession.self) private var playback
+    @Environment(FunCenter.self) private var fun
 
     // Pixel grid: everything is a multiple of one art pixel.
     static let upright: CGFloat = 3 * PixelShelf.unit
     static let board: CGFloat = 4 * PixelShelf.unit
     static let cubbyHeight: CGFloat = 59 * PixelShelf.unit
-
-    enum Cubby: Identifiable {
-        case books(id: String, title: String, systemImage: String, books: [BookProject], count: Int)
-        case add
-        case empty(Int)
-        var id: String {
-            switch self {
-            case .books(let id, _, _, _, _): return id
-            case .add: return "add"
-            case .empty(let n): return "empty.\(n)"
-            }
-        }
-    }
 
     private var columns: Int { max(1, Int((width + Self.upright) / (205 + Self.upright))) }
     /// Whole art pixels: fractional widths made the pixel textures of
@@ -159,57 +147,51 @@ struct BookshelfView: View {
         return max(PixelShelf.unit, (raw / PixelShelf.unit).rounded(.down) * PixelShelf.unit)
     }
 
-    /// Splits overfull compartments across cubbies, adds the "new book"
-    /// slot and pads the last row with empty compartments.
-    private var cubbies: [Cubby] {
-        var result: [Cubby] = []
-        let inner = cubbyWidth - 36
-        for compartment in compartments {
-            var chunk: [BookProject] = []
-            var used: CGFloat = 0
-            var part = 0
-            for book in compartment.books {
-                let w = ShelfArrangement.spineWidth(for: book) + 3
-                if used + w > inner, !chunk.isEmpty {
-                    result.append(.books(id: "\(compartment.id).\(part)", title: compartment.title, systemImage: compartment.systemImage, books: chunk, count: compartment.books.count))
-                    chunk = []; used = 0; part += 1
-                }
-                chunk.append(book); used += w
-            }
-            if !chunk.isEmpty {
-                result.append(.books(id: "\(compartment.id).\(part)", title: compartment.title, systemImage: compartment.systemImage, books: chunk, count: compartment.books.count))
-            }
-        }
-        result.append(.add)
-        var n = 0
-        // Enough empty compartments for every placed decoration (spawning
-        // more objects can add a row).
-        let neededSlots = (decor.items.filter { $0.cubby == nil }.map(\.slot).max() ?? -1) + 1
-        while result.count % columns != 0 || result.count < columns * 2 || n < neededSlots {
-            result.append(.empty(n)); n += 1
-        }
-        return result
+    private var walls: ShelfWallStore { ShelfWallStore.shared }
+
+    private var metrics: ShelfLayout.Metrics {
+        ShelfLayout.Metrics(columns: columns, cellWidth: cubbyWidth, upright: Self.upright,
+                            padding: 6 * PixelShelf.unit, bookend: 11 * PixelShelf.unit)
+    }
+
+    /// Width of a compartment spanning `span` cells (no uprights inside).
+    private func spanWidth(_ span: Int) -> CGFloat { metrics.width(span: span) }
+
+    /// A spine on the pixel grid plus the gap to the next one.
+    private static func shelfWidth(of book: BookProject) -> CGFloat {
+        let u = PixelShelf.unit
+        return (ShelfArrangement.spineWidth(for: book) / u).rounded() * u + 3
+    }
+
+    /// compartments as wide as their books need, only the shown wall,
+    /// no forced empty rows (see `ShelfLayout`).
+    private var layoutRows: [[ShelfLayout.Cell]] {
+        let wall = walls.selectedWallID
+        // Enough empty cells for every placed object of this wall.
+        let neededSlots = (decor.items(onWall: wall).filter { $0.cubby == nil }.map(\.slot).max() ?? -1) + 1
+        return ShelfLayout.rows(walls.sections(compartments, on: wall), metrics: metrics, bookWidth: Self.shelfWidth(of:),
+                                extraRows: walls.extraRows(for: wall), minimumEmpty: neededSlots)
     }
 
     var body: some View {
-        let all = cubbies
-        let rows = stride(from: 0, to: all.count, by: columns).map { Array(all[$0..<min($0 + columns, all.count)]) }
+        let rows = layoutRows
+        let all = rows.flatMap { $0 }
         let cat = catPlan(rows: rows)
         let placement = decorPlacement(all)
         VStack(spacing: 0) {
-            boardView(labels: nil)
+            boardView
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 0) {
                     uprightView
-                    ForEach(row) { cubby in
-                        cubbyView(cubby, placement)
-                            .frame(width: cubbyWidth, height: Self.cubbyHeight, alignment: .bottomLeading)
+                    ForEach(row) { cell in
+                        cubbyView(cell, placement)
+                            .frame(width: spanWidth(cell.span), height: Self.cubbyHeight, alignment: .bottomLeading)
                             .background { cubbyBack }
-                            .overlay(alignment: .top) { nameplate(for: cubby) }
+                            .overlay(alignment: .top) { nameplate(for: cell) }
                         uprightView
                     }
                 }
-                boardView(labels: nil)
+                boardView
             }
         }
         // The cat has the whole case: walks the boards, climbs the uprights.
@@ -227,6 +209,21 @@ struct BookshelfView: View {
             }
             Button("Abbrechen", role: .cancel) { renamingFolder = nil }
         }
+        .alert("Neue Wand", isPresented: Binding(get: { newWallSection != nil }, set: { if !$0 { newWallSection = nil } })) {
+            TextField("Name der Wand", text: $newWallName)
+            Button("Anlegen") {
+                if let section = newWallSection {
+                    withAnimation(Theme.Motion.flow) {
+                        let wall = walls.addWall(name: newWallName, sections: [section])
+                        walls.select(wall.id)
+                    }
+                }
+                newWallSection = nil
+            }
+            Button("Abbrechen", role: .cancel) { newWallSection = nil }
+        } message: {
+            Text("Das Fach zieht auf die neue Wand um.")
+        }
         .alert("Neuer Ordner", isPresented: $creatingFolder) {
             TextField("Name", text: $newFolderName)
             Button("Anlegen") { FolderStore.shared.add(name: newFolderName) }
@@ -243,6 +240,7 @@ struct BookshelfView: View {
                 updated.folderID = folder.id
                 withAnimation(Theme.Motion.flow) {
                     libraryStore.upsert(updated)
+                    ShelfShelving.shelve(updated, into: nil, library: libraryStore, fun: fun)
                 }
                 bookToMoveToNewFolder = nil
                 newFolderName = ""
@@ -296,9 +294,7 @@ struct BookshelfView: View {
         // Right-click on the shelf: put an object on it.
         .contextMenu {
             Menu {
-                ForEach(ShelfDecor.catalog, id: \.sprite) { entry in
-                    Button(L(entry.name)) { withAnimation(Theme.Motion.flow) { ShelfDecor.shared.add(entry.sprite) } }
-                }
+                DecorMenuItems(sectionIDs: walls.sections(compartments, on: walls.selectedWallID).map(\.id))
             } label: {
                 Label("Ins Regal stellen", systemImage: "sparkles")
             }
@@ -314,11 +310,43 @@ struct BookshelfView: View {
                 .fill(Color.black.opacity(colorScheme == .dark ? 0.45 : 0.18))
                 .offset(x: PixelShelf.unit * 2, y: PixelShelf.unit * 2)
         }
+        // Objects standing on top of the case.
+        .padding(.top, Self.topHeight(placement.onTop))
+        .overlay(alignment: .topLeading) { topOfCase(placement.onTop) }
         // Measure the OFFERED width (min 0 / max ∞ takes exactly the
         // proposal). The case itself is as wide as its columns, so measuring
         // it would never let the column count drop in a narrower window.
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private var caseWidth: CGFloat { CGFloat(columns) * cubbyWidth + CGFloat(columns + 1) * Self.upright }
+
+    private static func topHeight(_ items: [ShelfDecor.Item]) -> CGFloat {
+        items.map(spriteHeight).max() ?? 0
+    }
+
+    /// The strip above the top board: objects stand where they were put;
+    /// drop an object here to move it on top of the case.
+    @ViewBuilder
+    private func topOfCase(_ items: [ShelfDecor.Item]) -> some View {
+        if !items.isEmpty {
+            let height = Self.topHeight(items)
+            let widths = items.map(Self.spriteWidth)
+            let xs = ShelfDecor.positions(items, widths: widths, in: caseWidth)
+            ZStack(alignment: .bottomLeading) {
+                Color.clear.contentShape(Rectangle())
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    decorItem(item).offset(x: xs[index])
+                }
+            }
+            .frame(width: caseWidth, height: height)
+            .dropDestination(for: String.self) { dropped, location in
+                guard let item = dropped.first, item.hasPrefix("abf-decor:") else { return false }
+                withAnimation(Theme.Motion.flow) { decor.moveToTop(String(item.dropFirst(10)), x: Double(location.x / max(1, caseWidth))) }
+                return true
+            }
+        }
     }
 
     private func deleteBook(_ book: BookProject) {
@@ -330,9 +358,9 @@ struct BookshelfView: View {
     }
 
     @ViewBuilder
-    private func cubbyView(_ cubby: Cubby, _ placement: DecorPlacement) -> some View {
-        switch cubby {
-        case .books(let id, _, _, let books, _):
+    private func cubbyView(_ cell: ShelfLayout.Cell, _ placement: DecorPlacement) -> some View {
+        switch cell.kind {
+        case .books(let id, _, _, let books, _, _):
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(books) { book in
                     BookSpine(
@@ -345,7 +373,17 @@ struct BookshelfView: View {
                             renameBookTitle = book.title
                             showRenameBookAlert = true
                         },
-                        onDelete: { bookToDelete = $0 }
+                        onDelete: { bookToDelete = $0 },
+                        shelving: SpineShelving(
+                            targets: compartments.filter { !id.hasPrefix($0.id + ".") }
+                                .map { ShelfTarget(id: $0.id, title: $0.title, systemImage: $0.systemImage) },
+                            onShelve: { target in if let target { assignBook(book, toCubbyID: target.id) } },
+                            onBackToDesk: { withAnimation(Theme.Motion.flow) { ShelfDeskStore.shared.putBack(book.id) } },
+                            onNewCompartment: {
+                                bookToMoveToNewFolder = book
+                                newFolderName = ""
+                                showNewFolderAlert = true
+                            })
                     )
                 }
                 // A bookend keeps a short row upright.
@@ -379,18 +417,26 @@ struct BookshelfView: View {
         case .empty(let n):
             // A lived-in shelf: objects in some compartments, air in others —
             // and the objects can be dragged to another compartment.
-            ZStack(alignment: .bottom) {
+            let width = spanWidth(cell.span)
+            let items = placement.inEmpty[n] ?? []
+            let widths = items.map { Self.spriteWidth($0) * placement.scale(of: $0) }
+            let xs = ShelfDecor.positions(items, widths: widths, in: width)
+            ZStack(alignment: .bottomLeading) {
                 Color.clear.contentShape(Rectangle())
-                HStack(alignment: .bottom, spacing: PixelShelf.unit * 3) {
-                    ForEach(placement.inEmpty[n] ?? []) { item in decorItem(item, scale: placement.scale(of: item)) }
+                // Free placement: each object where it was dropped;
+                // hanging ones (fairy lights) from the compartment's ceiling.
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    decorItem(item, scale: placement.scale(of: item))
+                        .offset(x: xs[index], y: ShelfDecor.hanging.contains(item.sprite)
+                                ? -(Self.cubbyHeight - Self.spriteHeight(item) * placement.scale(of: item) - PixelShelf.unit * 2) : 0)
                 }
             }
             // Safety net: nothing ever reaches over the uprights.
             .clipped()
-            .dropDestination(for: String.self) { items, _ in
+            .dropDestination(for: String.self) { items, location in
                 guard let item = items.first else { return false }
                 if item.hasPrefix("abf-decor:") {
-                    withAnimation(Theme.Motion.flow) { decor.move(String(item.dropFirst(10)), to: n) }
+                    withAnimation(Theme.Motion.flow) { decor.move(String(item.dropFirst(10)), to: n, x: Double(location.x / max(1, width))) }
                     return true
                 }
                 if item.hasPrefix("abf-book:") {
@@ -413,15 +459,22 @@ struct BookshelfView: View {
         PixelSprite(name: item.sprite, scale: scale)
             .modifier(CatNudgeWobble(id: item.id))
             .draggable("abf-decor:\(item.id)")
-            .help("Verschieben: in ein anderes Fach ziehen")
+            .help("Verschieben: an eine andere Stelle, in ein anderes Fach oder oben aufs Regal ziehen")
             .contextMenu {
                 Button("Duplizieren", systemImage: "plus.square.on.square") {
                     withAnimation(Theme.Motion.flow) { decor.duplicate(item.id) }
                 }
-                Menu {
-                    ForEach(ShelfDecor.catalog, id: \.sprite) { entry in
-                        Button(L(entry.name)) { withAnimation(Theme.Motion.flow) { decor.add(entry.sprite) } }
+                if item.cubby == ShelfDecor.top {
+                    Button("Zurück ins Regal", systemImage: "square.grid.3x2") {
+                        withAnimation(Theme.Motion.flow) { decor.moveIntoShelf(item.id) }
                     }
+                } else {
+                    Button("Oben aufs Regal stellen", systemImage: "arrow.up.to.line") {
+                        withAnimation(Theme.Motion.flow) { decor.moveToTop(item.id) }
+                    }
+                }
+                Menu {
+                    DecorMenuItems(sectionIDs: walls.sections(compartments, on: walls.selectedWallID).map(\.id))
                 } label: {
                     Label("Weitere Gegenstände", systemImage: "sparkles")
                 }
@@ -435,6 +488,8 @@ struct BookshelfView: View {
     struct DecorPlacement {
         var inBooks: [String: [ShelfDecor.Item]] = [:]
         var inEmpty: [Int: [ShelfDecor.Item]] = [:]
+        /// Standing on top of the case.
+        var onTop: [ShelfDecor.Item] = []
         /// Per item: 1, 0.75 or 0.5 — objects shrink in a narrow window
         /// instead of moving elsewhere or reaching over the uprights.
         var scales: [String: CGFloat] = [:]
@@ -447,22 +502,30 @@ struct BookshelfView: View {
         CGFloat(PixelSceneSupport.image(item.sprite)?.width ?? 20) * PixelShelf.unit
     }
 
+    private static func spriteHeight(_ item: ShelfDecor.Item) -> CGFloat {
+        CGFloat(PixelSceneSupport.image(item.sprite)?.height ?? 20) * PixelShelf.unit
+    }
+
     /// Where every object shows this time. Books win: an object placed beside
     /// books stays only while it fits; otherwise it shows in the nearest
     /// empty compartment with room — its saved place is kept, so it comes
     /// back once there is space again.
-    private func decorPlacement(_ all: [Cubby]) -> DecorPlacement {
+    private func decorPlacement(_ all: [ShelfLayout.Cell]) -> DecorPlacement {
         let u = PixelShelf.unit
         var placement = DecorPlacement()
         var overflow: [ShelfDecor.Item] = []
         var freeWidth: [String: CGFloat] = [:]
-        for cubby in all {
-            guard case .books(let id, _, _, let books, _) = cubby else { continue }
-            let spines = books.reduce(CGFloat(0)) { $0 + (ShelfArrangement.spineWidth(for: $1) / u).rounded() * u + 3 }
+        for cell in all {
+            guard case .books(let id, _, _, let books, _, _) = cell.kind else { continue }
+            let spines = books.reduce(CGFloat(0)) { $0 + Self.shelfWidth(of: $1) }
             let bookend: CGFloat = books.count < 5 ? 11 * u : 0
-            freeWidth[id] = cubbyWidth - 6 * u - spines - bookend
+            freeWidth[id] = spanWidth(cell.span) - 6 * u - spines - bookend
         }
-        for item in decor.items {
+        for item in decor.items(onWall: walls.selectedWallID) {
+            if item.cubby == ShelfDecor.top {
+                placement.onTop.append(item)
+                continue
+            }
             if let target = item.cubby {
                 // Stay beside the books, shrinking if needed; only when even
                 // half size doesn't fit does the object show elsewhere.
@@ -502,7 +565,7 @@ struct BookshelfView: View {
 
     /// The cat was carried to `point` (case coordinates, bottom left):
     /// that compartment is its new home.
-    private func setCatHome(at point: CGPoint, rows: [[Cubby]]) {
+    private func setCatHome(at point: CGPoint, rows: [[ShelfLayout.Cell]]) {
         let height = Self.board + CGFloat(rows.count) * (Self.cubbyHeight + Self.board)
         let fromTop = height - point.y
         let row = min(rows.count - 1, max(0, Int((fromTop - Self.board) / (Self.cubbyHeight + Self.board))))
@@ -518,59 +581,62 @@ struct BookshelfView: View {
     /// The cat's next round across the whole case: from its home it visits
     /// two things (books or objects) and paws at them, sometimes naps in a
     /// random compartment, then comes home.
-    private func catPlan(rows: [[Cubby]]) -> ShelfCatRoutine? {
+    private func catPlan(rows: [[ShelfLayout.Cell]]) -> ShelfCatRoutine? {
         let u = PixelShelf.unit
         let height = Self.board + CGFloat(rows.count) * (Self.cubbyHeight + Self.board)
         func floorY(_ row: Int) -> CGFloat { height - (Self.board + CGFloat(row) * (Self.cubbyHeight + Self.board) + Self.cubbyHeight) }
         func left(_ column: Int) -> CGFloat { Self.upright + CGFloat(column) * (cubbyWidth + Self.upright) }
-        let flat = rows.enumerated().flatMap { r, row in row.enumerated().map { (r, $0.offset, $0.element) } }
+        let flat = rows.enumerated().flatMap { r, row in row.map { (r, $0) } }
         guard !flat.isEmpty else { return nil }
         let placement = decorPlacement(rows.flatMap { $0 })
 
         // Things to play with, and where the cat stands (just right of them,
         // facing left).
         var targets: [ShelfCatRoutine.Target] = []
-        for (r, c, cubby) in flat {
-            var x = left(c) + u * 3
-            switch cubby {
-            case .books(let id, _, _, let books, _):
+        for (r, cell) in flat {
+            var x = left(cell.column) + u * 3
+            switch cell.kind {
+            case .books(let id, _, _, let books, _, _):
                 for book in books {
                     x += (ShelfArrangement.spineWidth(for: book) / u).rounded() * u
-                    targets.append(.init(id: "book-\(book.id.uuidString)", stand: CGPoint(x: x + 9 * u, y: floorY(r))))
+                    targets.append(.init(id: "book-\(book.id.uuidString)", stand: CGPoint(x: x + 9 * u * PixelShelf.catScale, y: floorY(r))))
                     x += 3
                 }
                 if books.count < 5 { x += 11 * u }
                 for item in placement.inBooks[id] ?? [] {
                     x += 2 * u + Self.spriteWidth(item) * placement.scale(of: item)
-                    targets.append(.init(id: item.id, stand: CGPoint(x: x + 9 * u, y: floorY(r))))
+                    targets.append(.init(id: item.id, stand: CGPoint(x: x + 9 * u * PixelShelf.catScale, y: floorY(r))))
                 }
             case .empty(let n):
                 let items = placement.inEmpty[n] ?? []
                 let widths = items.map { Self.spriteWidth($0) * placement.scale(of: $0) }
-                var ix = left(c) + (cubbyWidth - widths.reduce(0, +) - CGFloat(max(0, items.count - 1)) * 3 * u) / 2
-                for (item, w) in zip(items, widths) {
-                    ix += w
-                    targets.append(.init(id: item.id, stand: CGPoint(x: ix + 9 * u, y: floorY(r))))
-                    ix += 3 * u
+                let xs = ShelfDecor.positions(items, widths: widths, in: spanWidth(cell.span))
+                for (index, item) in items.enumerated() where !ShelfDecor.hanging.contains(item.sprite) {
+                    targets.append(.init(id: item.id, stand: CGPoint(x: left(cell.column) + xs[index] + widths[index] + 9 * u * PixelShelf.catScale, y: floorY(r))))
                 }
             case .add: break
             }
         }
-        let occupied = Set(decor.items.filter { $0.cubby == nil }.map(\.slot))
+        func center(_ cell: ShelfLayout.Cell) -> CGFloat { left(cell.column) + spanWidth(cell.span) / 2 }
+        let occupied = Set(decor.items(onWall: walls.selectedWallID).filter { $0.cubby == nil }.map(\.slot))
         // Where it was last set down, else the first free compartment.
-        let home = flat.first { $0.0 == catHomeRow && $0.1 == catHomeColumn }
-            ?? flat.first { if case .empty(let n) = $0.2 { return !occupied.contains(n) } else { return false } }
+        let home = flat.first { $0.0 == catHomeRow && $0.1.column <= catHomeColumn && catHomeColumn < $0.1.column + $0.1.span }
+            ?? flat.first { if case .empty(let n) = $0.1.kind { return !occupied.contains(n) } else { return false } }
             ?? flat.last!
         var random = PixelSceneSupport.Random(catCycle &* 7919 &+ 17)
         let picked = targets.isEmpty ? [] : (0..<min(1, targets.count)).map { _ in targets[Int(random.next() * Double(targets.count)) % targets.count] }
         let napSpot: CGPoint? = random.next() < 0.85 ? {
             let spot = flat[Int(random.next() * Double(flat.count)) % flat.count]
-            return CGPoint(x: left(spot.1) + cubbyWidth / 2, y: floorY(spot.0))
+            return CGPoint(x: center(spot.1), y: floorY(spot.0))
         }() : nil
-        let uprights = (0...columns).map { Self.upright / 2 + CGFloat($0) * (cubbyWidth + Self.upright) }
-        let maxX = left(columns - 1) + cubbyWidth - 10 * u
+        // It climbs only where an upright runs through every level: the
+        // outer frame and the cell edges no wide compartment covers.
+        let edges = rows.map { row in Set(row.map(\.column) + [columns]) }
+        let common = edges.dropFirst().reduce(edges.first ?? []) { $0.intersection($1) }.union([0, columns])
+        let uprights = common.sorted().map { Self.upright / 2 + CGFloat($0) * (cubbyWidth + Self.upright) }
+        let maxX = left(columns - 1) + cubbyWidth - 10 * u * PixelShelf.catScale
         return ShelfCatRoutine(
-            home: CGPoint(x: left(home.1) + cubbyWidth / 2, y: floorY(home.0)),
+            home: CGPoint(x: center(home.1), y: floorY(home.0)),
             targets: picked.map { .init(id: $0.id, stand: CGPoint(x: min($0.stand.x, maxX), y: $0.stand.y)) },
             nap: napSpot, uprights: uprights, cycle: catCycle)
     }
@@ -584,7 +650,7 @@ struct BookshelfView: View {
             .frame(width: Self.upright, height: Self.cubbyHeight)
     }
 
-    private func boardView(labels: [Cubby]?) -> some View {
+    private var boardView: some View {
         PixelWood(vertical: false, dark: colorScheme == .dark)
             .frame(height: Self.board)
             .zIndex(1)
@@ -595,6 +661,9 @@ struct BookshelfView: View {
     /// it on the first one only.
     @State private var renamingFolder: UUID?
     @State private var renameText = ""
+    /// "Neue Wand …" from a name plate: the compartment that moves there.
+    @State private var newWallSection: String?
+    @State private var newWallName = ""
     @State private var creatingFolder = false
     @State private var newFolderName = ""
 
@@ -605,54 +674,82 @@ struct BookshelfView: View {
         return parts.count >= 2 ? UUID(uuidString: String(parts[1])) : nil
     }
 
-    /// Topic id of a compartment ("topic.<topicID>.<part>"), if it is one.
-    private func topicID(of cubbyID: String) -> String? {
-        guard cubbyID.hasPrefix("topic.") else { return nil }
-        let parts = cubbyID.split(separator: ".")
-        return parts.count >= 2 ? String(parts[1]) : nil
-    }
-
     private func assignBook(_ book: BookProject, toCubbyID id: String) {
-        var updated = book
-        if let folder = folderID(of: id) {
-            updated.folderID = folder
-        } else if let topic = topicID(of: id) {
-            updated.folderID = nil
-            updated.topicOverride = topic
-        } else {
-            updated.folderID = nil
-        }
         withAnimation(Theme.Motion.flow) {
-            libraryStore.upsert(updated)
+            ShelfShelving.shelve(book, into: id, library: libraryStore, fun: fun)
         }
     }
 
+    /// The compartment's id without its part suffix ("topic.medicine.2" →
+    /// "topic.medicine") — what walls store.
+    private static func sectionID(of cellID: String, part: Int) -> String {
+        String(cellID.dropLast(".\(part)".count))
+    }
+
     @ViewBuilder
-    private func nameplate(for cubby: Cubby) -> some View {
-        if case .books(let id, let title, let image, _, let count) = cubby, id.hasSuffix(".0") {
-            nameplateLabel(title: title, image: image, count: count)
-                .contextMenu {
-                    if let folder = folderID(of: id) {
-                        Button("Umbenennen …", systemImage: "pencil") {
-                            renameText = title
-                            renamingFolder = folder
-                        }
-                    }
-                    Button("Neuer Ordner …", systemImage: "folder.badge.plus") {
-                        newFolderName = ""
-                        creatingFolder = true
-                    }
-                    Button("Neues Buch importieren …", systemImage: "doc.badge.plus") { onAdd() }
+    private func nameplate(for cell: ShelfLayout.Cell) -> some View {
+        if case .books(let id, let title, let image, _, let count, let part) = cell.kind {
+            let section = Self.sectionID(of: id, part: part)
+            Group {
+                if part == 0 {
+                    nameplateLabel(title: title, image: image, count: count)
+                } else {
+                    // The same compartment, continued from the row above.
+                    nameplateLabel(title: title, image: "arrow.turn.down.right", count: nil)
+                        .opacity(0.8)
+                        .help("Fortsetzung")
                 }
+            }
+            .contextMenu {
+                if let folder = folderID(of: id) {
+                    Button("Umbenennen …", systemImage: "pencil") {
+                        renameText = title
+                        renamingFolder = folder
+                    }
+                }
+                wallMenu(for: section)
+                Button("Neuer Ordner …", systemImage: "folder.badge.plus") {
+                    newFolderName = ""
+                    creatingFolder = true
+                }
+                Button("Neues Buch importieren …", systemImage: "doc.badge.plus") { onAdd() }
+            }
+        }
+    }
+
+    /// "Auf Wand ▸": every wall, a new one, or back to "Alle" only.
+    @ViewBuilder
+    private func wallMenu(for section: String) -> some View {
+        let current = walls.wallID(containing: section)
+        Menu {
+            ForEach(walls.walls) { wall in
+                Button {
+                    withAnimation(Theme.Motion.flow) { walls.move(section: section, to: wall.id) }
+                } label: {
+                    if wall.id == current { Label(wall.name, systemImage: "checkmark") } else { Text(verbatim: wall.name) }
+                }
+            }
+            if !walls.walls.isEmpty { Divider() }
+            Button("Neue Wand …", systemImage: "plus") {
+                newWallName = ""
+                newWallSection = section
+            }
+            if current != nil {
+                Button("Von der Wand nehmen", systemImage: "rectangle.portrait.slash") {
+                    withAnimation(Theme.Motion.flow) { walls.move(section: section, to: nil) }
+                }
+            }
+        } label: {
+            Label("Auf Wand", systemImage: "rectangle.split.3x1")
         }
     }
 
     @ViewBuilder
-    private func nameplateLabel(title: String, image: String, count: Int) -> some View {
+    private func nameplateLabel(title: String, image: String, count: Int?) -> some View {
             HStack(spacing: 5) {
                 Image(systemName: image).foregroundStyle(.tint)
                 Text(title).lineLimit(1)
-                Text("\(count)").monospacedDigit().foregroundStyle(.tertiary)
+                if let count { Text("\(count)").monospacedDigit().foregroundStyle(.tertiary) }
             }
             .appFont(size: 10, weight: .semibold)
             .foregroundStyle(.primary.opacity(0.75))
@@ -670,26 +767,6 @@ struct BookshelfView: View {
             .padding(.top, 10)
             .padding(.horizontal, 10)
     }
-
-    @ViewBuilder
-    private func label(for cubby: Cubby) -> some View {
-        switch cubby {
-        case .books(_, let title, let image, _, let count):
-            HStack(spacing: 4) {
-                Image(systemName: image)
-                Text(title).lineLimit(1)
-                Text("\(count)").monospacedDigit().foregroundStyle(.tertiary)
-            }
-            .appFont(size: 8.5, weight: .semibold)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 7)
-            .frame(height: 11)
-            .background(Capsule().fill(colorScheme == .dark ? Color(white: 0.14) : Color.white))
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
-        default:
-            EmptyView()
-        }
-    }
 }
 
 /// Decorations on the shelf: any number of pixel objects, each in
@@ -706,15 +783,62 @@ final class ShelfDecor {
         /// Placed beside books in this compartment (books win when space
         /// runs out); nil = in empty compartment `slot`.
         var cubby: String? = nil
+        /// The wall it stands on; nil = the "Alle" view.
+        var wall: UUID? = nil
+        /// Where it stands in its compartment (or on top of the case):
+        /// its centre as a fraction of the width; nil = spread evenly.
+        var x: Double? = nil
     }
+
+    /// On top of the case instead of in a compartment (`Item.cubby`).
+    static let top = "top"
+
+    /// Objects that hang from the top of a compartment instead of standing.
+    static let hanging: Set<String> = ["shelf_lights"]
 
     /// Sprites the "Decorate" menu offers, with their names.
     static let catalog: [(sprite: String, name: String)] = [
         ("shelf_plant", "Pflanze"), ("shelf_globe", "Globus"), ("shelf_books", "Bücherstapel"),
         ("shelf_hourglass", "Sanduhr"), ("shelf_candle", "Kerze"), ("shelf_mug", "Tasse"),
         ("shelf_frame", "Bild"), ("shelf_cactus", "Kaktus"),
+        // Decor pack
+        ("shelf_lamp", "Leselampe"), ("shelf_ladder", "Bibliotheksleiter"), ("shelf_clock", "Uhr"),
+        ("shelf_radio", "Radio"), ("shelf_teapot", "Teekanne"), ("shelf_lantern", "Laterne"),
+        ("shelf_ship", "Buddelschiff"), ("shelf_lights", "Lichterkette"), ("shelf_trophy", "Pokal"),
+        ("shelf_microscope", "Mikroskop"), ("shelf_stethoscope", "Stethoskop"), ("shelf_skull", "Schädel"),
     ]
-    static let perSlot = 2
+    static let perSlot = 3
+
+    /// Objects that suit the compartments on view (by topic), for the top
+    /// of the "Decorate" menu.
+    static func suggestions(forSections ids: [String]) -> [String] {
+        let byTopic: [String: [String]] = [
+            "medicine": ["shelf_microscope", "shelf_stethoscope", "shelf_skull"],
+            "science": ["shelf_microscope", "shelf_globe", "shelf_clock"],
+            "literature": ["shelf_lamp", "shelf_teapot", "shelf_candle"],
+            "history": ["shelf_globe", "shelf_lantern", "shelf_ship", "shelf_hourglass"],
+            "economy": ["shelf_clock", "shelf_trophy", "shelf_radio"],
+        ]
+        var result: [String] = []
+        for id in ids where id.hasPrefix("topic.") {
+            for sprite in byTopic[String(id.dropFirst(6))] ?? [] where !result.contains(sprite) { result.append(sprite) }
+        }
+        return result
+    }
+
+    static func name(of sprite: String) -> String {
+        L(catalog.first { $0.sprite == sprite }?.name ?? sprite)
+    }
+
+    /// Leading x of each object standing in a compartment `width` wide:
+    /// where it was put (`x`) or spread evenly — never over the uprights.
+    static func positions(_ items: [Item], widths: [CGFloat], in width: CGFloat) -> [CGFloat] {
+        items.enumerated().map { index, item in
+            let w = widths[index]
+            let centre = item.x.map { CGFloat($0) * width } ?? width * CGFloat(index + 1) / CGFloat(items.count + 1)
+            return min(max(0, centre - w / 2), max(0, width - w))
+        }
+    }
     private static let key = "shelf.decor.v2"
 
     private(set) var items: [Item]
@@ -729,27 +853,64 @@ final class ShelfDecor {
         }
     }
 
-    func items(in slot: Int) -> [Item] { items.filter { $0.slot == slot && $0.cubby == nil } }
+    func items(onWall wall: UUID?) -> [Item] { items.filter { $0.wall == wall } }
+
+    func items(in slot: Int, wall: UUID?) -> [Item] { items.filter { $0.slot == slot && $0.cubby == nil && $0.wall == wall } }
 
     func move(_ id: String, toBooks cubby: String) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        // Hanging objects need a free compartment's ceiling.
+        guard let index = items.firstIndex(where: { $0.id == id }), !Self.hanging.contains(items[index].sprite) else { return }
         items[index].cubby = cubby
+        items[index].x = nil
         save()
     }
 
-    func add(_ sprite: String) {
+    /// On top of the case, at `x` (fraction of its width).
+    func moveToTop(_ id: String, x: Double? = nil) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].cubby = Self.top
+        items[index].x = x.map { min(1, max(0, $0)) }
+        save()
+    }
+
+    /// Back into the first compartment with room.
+    func moveIntoShelf(_ id: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        var slot = 0
+        while items(in: slot, wall: items[index].wall).count >= Self.perSlot { slot += 1 }
+        items[index].cubby = nil
+        items[index].slot = slot
+        items[index].x = nil
+        save()
+    }
+
+    func add(_ sprite: String, wall: UUID? = nil, onTop: Bool = false) {
+        if onTop {
+            items.append(Item(id: UUID().uuidString, sprite: sprite, slot: 0, cubby: Self.top, wall: wall))
+            save()
+            return
+        }
         // First compartment with room, counting up from the front.
         var slot = 0
-        while items(in: slot).count >= Self.perSlot { slot += 1 }
-        items.append(Item(id: UUID().uuidString, sprite: sprite, slot: slot))
+        while items(in: slot, wall: wall).count >= Self.perSlot { slot += 1 }
+        items.append(Item(id: UUID().uuidString, sprite: sprite, slot: slot, wall: wall))
         save()
     }
 
-    func move(_ id: String, to slot: Int) {
-        guard let index = items.firstIndex(where: { $0.id == id }), items[index].slot != slot || items[index].cubby != nil else { return }
+    func move(_ id: String, to slot: Int, x: Double? = nil) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        // Moved within its compartment: only the position changes.
+        if items[index].slot == slot, items[index].cubby == nil {
+            items[index].x = x.map { min(1, max(0, $0)) }
+            save()
+            return
+        }
         items[index].cubby = nil
+        items[index].x = x.map { min(1, max(0, $0)) }
+        let wall = items[index].wall
         // A full compartment swaps its first object back.
-        if items(in: slot).count >= Self.perSlot, let other = items.firstIndex(where: { $0.slot == slot }) {
+        if items(in: slot, wall: wall).count >= Self.perSlot,
+           let other = items.firstIndex(where: { $0.slot == slot && $0.cubby == nil && $0.wall == wall }) {
             items[other].slot = items[index].slot
         }
         items[index].slot = slot
@@ -760,13 +921,19 @@ final class ShelfDecor {
     func duplicate(_ id: String) {
         guard let item = items.first(where: { $0.id == id }) else { return }
         var slot = item.slot
-        while items(in: slot).count >= Self.perSlot { slot += 1 }
-        items.append(Item(id: UUID().uuidString, sprite: item.sprite, slot: slot, cubby: item.cubby))
+        while items(in: slot, wall: item.wall).count >= Self.perSlot { slot += 1 }
+        items.append(Item(id: UUID().uuidString, sprite: item.sprite, slot: slot, cubby: item.cubby, wall: item.wall))
         save()
     }
 
     func remove(_ id: String) {
         items.removeAll { $0.id == id }
+        save()
+    }
+
+    /// A removed wall's objects move to another view (nil: "Alle").
+    func moveAll(fromWall wall: UUID, toWall target: UUID?) {
+        for index in items.indices where items[index].wall == wall { items[index].wall = target }
         save()
     }
 
@@ -780,6 +947,11 @@ final class ShelfDecor {
 enum PixelShelf {
     /// Screen points per art pixel.
     static let unit: CGFloat = 4
+    /// The shelf cat is drawn 1.5× (6 pt per art pixel — still whole
+    /// device pixels on Retina).
+    static let catScale: CGFloat = 1.5
+    /// Frames in `shelf_cat.png` (see scripts/make_scene_sprites.swift).
+    static let catFrames = 15.0
 
     struct RGB { var r, g, b: Double; var color: Color { Color(red: r, green: g, blue: b) }
         func scaled(_ f: Double) -> RGB { RGB(r: min(1, r * f), g: min(1, g * f), b: min(1, b * f)) } }
@@ -1017,6 +1189,8 @@ struct BookSpine: View {
     var onOpen: () -> Void
     var onRename: ((BookProject) -> Void)? = nil
     var onDelete: ((BookProject) -> Void)? = nil
+    /// shelving entries (desk books, and books on the shelf).
+    var shelving: SpineShelving? = nil
 
     @State private var hovering = false
     @Environment(PipelineController.self) private var pipelineController
@@ -1038,6 +1212,7 @@ struct BookSpine: View {
         .opacity(isOpening ? 0 : 1)
         .offset(y: hovering ? -PixelShelf.unit * 3 : 0)
         .modifier(CatNudgeWobble(id: "book-\(book.id.uuidString)"))
+        .modifier(ShelfHop(trigger: ShelfDeskStore.shared.hops[book.id] ?? 0))
         .draggable("abf-book:\(book.id.uuidString)") {
             spine.frame(width: width, height: height)
         }
@@ -1061,12 +1236,43 @@ struct BookSpine: View {
                     NotificationCenter.default.post(name: .openRevoice, object: book.id)
                 }
             }
+            if let shelving { shelvingMenu(shelving) }
             if let onDelete {
                 Divider()
                 Button("Aus Bibliothek entfernen", systemImage: "trash", role: .destructive) {
                     onDelete(book)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func shelvingMenu(_ shelving: SpineShelving) -> some View {
+        Divider()
+        if let suggestion = shelving.suggestion {
+            Button {
+                shelving.onShelve(nil)
+            } label: {
+                Label(String(format: L("Einsortieren: %@"), suggestion.title), systemImage: "checkmark.circle")
+            }
+        }
+        Menu {
+            ForEach(shelving.targets) { target in
+                Button {
+                    shelving.onShelve(target)
+                } label: {
+                    Label(target.title, systemImage: target.systemImage)
+                }
+            }
+            if let onNew = shelving.onNewCompartment {
+                Divider()
+                Button("Neues Fach …", systemImage: "folder.badge.plus", action: onNew)
+            }
+        } label: {
+            Label("Einsortieren in", systemImage: "tray.and.arrow.down")
+        }
+        if let back = shelving.onBackToDesk {
+            Button("Zurück zum Tresen", systemImage: "tray.and.arrow.up", action: back)
         }
     }
 
@@ -1322,7 +1528,7 @@ enum CoverColorCache {
 /// targets; the cat swipes at them at `interactions` times.
 struct ShelfCatRoutine: Equatable {
     struct Target: Equatable { var id: String; var stand: CGPoint }
-    enum Act: Equatable { case sit, walk, climb, paw, sleep }
+    enum Act: Equatable { case sit, walk, climb, paw, sleep, stretch, groom, yawn }
     struct Step: Equatable { var start: Double; var end: Double; var act: Act; var from: CGPoint; var to: CGPoint }
 
     private(set) var steps: [Step] = []
@@ -1354,7 +1560,11 @@ struct ShelfCatRoutine: Equatable {
             }
             if abs(target.x - here.x) > 1 { add(.walk, max(0.6, Double(abs(target.x - here.x) / walkSpeed)), to: target) }
         }
-        add(.sit, 10)
+        // more of a cat's day — it grooms or stretches first,
+        // yawns before a nap and stretches after it.
+        add(.sit, 4)
+        if cycle % 2 == 0 { add(.groom, 3) } else { add(.stretch, 1.5) }
+        add(.sit, 3)
         for target in targets {
             go(to: target.stand)
             add(.sit, 1.2)
@@ -1365,11 +1575,14 @@ struct ShelfCatRoutine: Equatable {
         }
         if let nap {
             go(to: nap)
+            add(.yawn, 1.0)
             add(.sleep, 25)
-            add(.sit, 4)
+            add(.stretch, 1.5)
+            add(.sit, 2)
         }
         go(to: home)
-        add(.sit, 6)
+        add(.groom, 2.5)
+        add(.sit, 4)
     }
 }
 
@@ -1442,7 +1655,7 @@ final class ShelfCatView: NSView {
         CATransaction.setDisableActions(true)
         cat.removeAllAnimations()
         cat.transform = CATransform3DIdentity
-        cat.contentsRect = CGRect(x: 10 / 11.0, y: 0, width: 1 / 11.0, height: 1)
+        cat.contentsRect = CGRect(x: 10 / PixelShelf.catFrames, y: 0, width: 1 / PixelShelf.catFrames, height: 1)
         cat.position = CGPoint(x: point.x, y: point.y - cat.bounds.height * 0.85)
         CATransaction.commit()
         // A little wriggle while it hangs there.
@@ -1481,12 +1694,13 @@ final class ShelfCatView: NSView {
     func configure(routine: ShelfCatRoutine, animated: Bool) {
         guard !carrying else { return }
         if let configured, configured.0 == routine, configured.1 == animated { return }
-        let landing = configured == nil && cat.animation(forKey: "life") == nil && cat.contentsRect.minX > 0.9
+        let landing = configured == nil && cat.animation(forKey: "life") == nil
+            && abs(cat.contentsRect.minX - 10 / PixelShelf.catFrames) < 0.01
         configured = (routine, animated)
-        let u = PixelShelf.unit, frameCount = 11.0
+        let u = PixelShelf.unit, frameCount = PixelShelf.catFrames, size = u * PixelShelf.catScale
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        cat.bounds = CGRect(x: 0, y: 0, width: 20 * u, height: 16 * u)
+        cat.bounds = CGRect(x: 0, y: 0, width: 20 * size, height: 16 * size)
         cat.position = routine.steps.first?.from ?? .zero
         cat.contentsRect = CGRect(x: 0, y: 0, width: 1 / frameCount, height: 1)
         cat.removeAllAnimations()
@@ -1507,6 +1721,9 @@ final class ShelfCatView: NSView {
             switch step.act {
             case .sit: frame = Int(local / 0.75) % 2
             case .sleep: frame = 6 + Int(local / 1.5) % 2
+            case .stretch: frame = 11
+            case .groom: frame = 12 + Int(local / 0.375) % 2
+            case .yawn: frame = 14
             case .paw: frame = 8 + Int(local / 0.375) % 2; facingRight = false // the book is to its left
             case .walk:
                 frame = 2 + Int(local / 0.125) % 4
@@ -1538,6 +1755,9 @@ final class ShelfCatView: NSView {
         group.beginTime = now
         group.fillMode = .forwards
         group.isRemovedOnCompletion = false
+        // 8 fps sprite: don't let it drive the display at 120 Hz.
+        group.setValue(Float(1 / tick), forKey: PixelSceneSupport.frameRateKey)
+        PixelSceneSupport.pace(group)
         cat.add(group, forKey: "life")
         // Swipes nudge their target exactly when the paw moves; at the end
         // of the round the next one (with new targets) is planned.

@@ -105,6 +105,7 @@ struct PhononEngine: TTSEngine {
                 "--lsd-steps", String(max(1, settings.phononRefinementSteps)),
                 "--segments-json", segmentsURL.path,
             ],
+            environment: NetworkPolicy.offline(),
             segmentsURL: segmentsURL,
             outputURL: outputURL,
             settings: settings,
