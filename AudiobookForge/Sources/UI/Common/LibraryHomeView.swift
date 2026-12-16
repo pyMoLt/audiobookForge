@@ -335,18 +335,18 @@ struct LibraryHomeView: View {
                 }
             }
             if !shelfCollapsed {
+                // The desk banner with the cat (always there; she sleeps
+                // while nothing waits).
+                ShelfDeskView(
+                    books: deskBooks,
+                    targets: shelvingTargets,
+                    namespace: shelfNamespace,
+                    suggestion: { ShelfShelving.suggestion(for: $0, grouping: settingsStore.settings.sidebarGrouping, folders: folders) },
+                    onOpen: { book in open(book) }
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
                 ShelfWallBar(compartments: shelfCompartments)
                     .transition(.opacity)
-                if !deskBooks.isEmpty {
-                    ShelfDeskView(
-                        books: deskBooks,
-                        targets: shelvingTargets,
-                        namespace: shelfNamespace,
-                        suggestion: { ShelfShelving.suggestion(for: $0, grouping: settingsStore.settings.sidebarGrouping, folders: folders) },
-                        onOpen: { book in open(book) }
-                    )
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
                 BookshelfView(
                     compartments: shelfCompartments,
                     openingBookID: openingFrom == "spine" ? opening?.id : nil,

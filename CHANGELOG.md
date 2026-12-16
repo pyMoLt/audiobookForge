@@ -2,6 +2,26 @@
 
 All notable changes to **AudiobookForge** are documented in this file.
 
+## [5.1.0] - 2026-12-16
+
+### Added
+- **Library walls**: tabs above the bookcase ("All" plus your own walls, or one wall per group); move a compartment onto a wall from its name plate; the bookcase folds away to its title.
+- **Compartments that grow**: a topic is one continuous board as wide as its books need and continues on the next row when it is wider than a row — no more forced empty rows; extra rows on demand.
+- **Sorting desk**: a picture banner above the case — the librarian cat with her glasses on a cushion, window light and reading lamp. She sleeps while the desk is empty and keeps watch (blinking) while books wait; click her to pet her. Newly imported books lie on the desk to her left with a note suggesting their compartment; shelve them by drag and drop, right-click (*Shelve in ▸*, *Back to the desk*) or *Accept all suggestions*; automatic shelving can be switched on; new achievement *Library cat*.
+- **Decor pack**: 12 new pixel objects (reading lamp, library ladder, clock, radio, teapot, lantern, ship in a bottle, fairy lights, trophy, microscope, stethoscope, skull) — placed freely inside a compartment or on top of the bookcase, with suggestions that suit the topics on view.
+- **One *Bookcase* button** with its own panel: extra rows, automatic shelving and a decor grid with pixel previews.
+- The shelf cat is 1.5× larger and stretches, grooms and yawns.
+
+### Changed — energy
+- Ambient scenes run at one shared 15 Hz frame rate instead of the display's 120 Hz; sparks and raindrops are pooled layers instead of particle emitters; the scene is a still picture while nothing plays and stops entirely in *Battery saver* or while no window is visible. Measured with the fireplace scene: WindowServer ~43 % → ~30 % paused, ~49 % → ~37 % playing.
+- The playback clock is split from the player: time labels update once per second, menus, controls and cover no longer re-render on every tick; the reading page and chapter list are opaque, the subtitle keeps one glass pill, the background drifts once per second.
+- Mode switch (Listen/Read/Study) in its own glass track; the book title in the toolbar only shows without the sidebar and is capped in width.
+
+### Fixed
+- **Fully offline synthesis**: every engine loads its installed model strictly offline; Kokoro no longer hangs on a bad network (it asked the Hugging Face hub for a newer revision on every start). Verified with all 13 engines while the network was blocked.
+
+---
+
 ## [5.0.0] - 2026-12-15
 
 ### Added

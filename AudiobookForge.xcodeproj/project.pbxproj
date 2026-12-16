@@ -123,6 +123,7 @@
 		2D154A95ED67BD6046DD73E4 /* sample_pocketTTS_es_eponine.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 2F39BEF1C66FB0CF7ED3DEC5 /* sample_pocketTTS_es_eponine.m4a */; };
 		2D9744542B3CA0075480B6B2 /* sample_phonon_fr_maelys.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 1302133EDB0AD4C3BCDDB962 /* sample_phonon_fr_maelys.m4a */; };
 		2EA655C74B98EAA4B7471FFA /* AIChapterMergerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5620F1AE5EB3646FD459764 /* AIChapterMergerTests.swift */; };
+		2F6715AD7051FEBCCA37D76B /* desk_banner.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 248CBBC26A9D0634C495B6E6 /* desk_banner.jpg */; };
 		30646F6A0A54DB325BAB3117 /* sample_pocketTTS_de_vera.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B29724964EE1D78FFA184DDD /* sample_pocketTTS_de_vera.m4a */; };
 		3078EE3C2F0F3DB0F32A9130 /* sample_phonon_en_alfie.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 83F077B38F54CDAEA81713A8 /* sample_phonon_en_alfie.m4a */; };
 		309051221E0F9D36B1C762CF /* sample_pocketTTS_fr_javert.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 7CBC892FED9DDDF2BD0C4C19 /* sample_pocketTTS_fr_javert.m4a */; };
@@ -234,6 +235,7 @@
 		578C98952917D9A76DB5C7AA /* ShelfWallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5971F032D1B7BEC0F7427C8A /* ShelfWallTests.swift */; };
 		57EDA9FE43F09C9634B7DA9D /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52DA300F6CAD1C1441D0C56E /* ReviewView.swift */; };
 		581A026C7DCD9CD53F93F331 /* sample_phonon_es_borja.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 73A17F468842AA3D0979B3B4 /* sample_phonon_es_borja.m4a */; };
+		5826272C6EBC2020489C099E /* desk_banner_tile.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 621F53A91916585F7670A072 /* desk_banner_tile.jpg */; };
 		58FDE290402E57041656504F /* PackagedAudioVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA96F149A7B197BCA6825C3 /* PackagedAudioVerifier.swift */; };
 		590DE3A0FD1DB948A62279C0 /* sample_kokoro_am_fenrir.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 2B5A06228B0DA7829B705EA0 /* sample_kokoro_am_fenrir.m4a */; };
 		59C0116F0CBAADF4188AE049 /* ChapterAudioCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6EF516A2F597905F9715F14 /* ChapterAudioCleanupTests.swift */; };
@@ -619,6 +621,7 @@
 		E492D7F6C70B04278CA2043B /* sample_phonon_es_lucia_sol.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 1C09BB94CDF27E03B6DDFDE1 /* sample_phonon_es_lucia_sol.m4a */; };
 		E4CCEACBA55F70E166E5E1B1 /* scene_cyberpunk_room.png in Resources */ = {isa = PBXBuildFile; fileRef = 9BB017F2069E0D79E3AA08D8 /* scene_cyberpunk_room.png */; };
 		E4F31C9635A84D361E5AAE84 /* KokoroEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBEF69FD86AE9C6540FE1A1E /* KokoroEngine.swift */; };
+		E5017656AAD9ED10707D22F3 /* DeskBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4060FA59336E8DAF80877E9 /* DeskBanner.swift */; };
 		E5379AFC26AF93D2CE4C3412 /* PocketEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23284BF3D12B6C199C38F2A5 /* PocketEngine.swift */; };
 		E55193D9C97BCB73758A1B45 /* DebugAutomation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 743377510ECCDF7A66C3680B /* DebugAutomation.swift */; };
 		E5748A59123FEA5683D14776 /* SetupAssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C94622F623DC8008E5B950 /* SetupAssistantView.swift */; };
@@ -691,6 +694,7 @@
 		FD6702028CC7CCA52EC1B449 /* LibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFCED71228B6CDB68F42B80E /* LibraryStore.swift */; };
 		FDCAA43F5A9BD2BF6BEA3295 /* sample_kokoro_im_nicola.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 1352DC9FD721C377E717D81D /* sample_kokoro_im_nicola.m4a */; };
 		FE4B383771FDEDA58DE9A593 /* sample_pocketTTS_it_cosette.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 6C6FE927B9769A03D8A43334 /* sample_pocketTTS_it_cosette.m4a */; };
+		FE5CC32350EEF88346D3C82B /* desk_eyes_closed.png in Resources */ = {isa = PBXBuildFile; fileRef = 73F7CF7C6D6A7A49723AD9F1 /* desk_eyes_closed.png */; };
 		FEB4A391EC5776ABCE028ECA /* sample_pocketTTS_de_bill_boerst.m4a in Resources */ = {isa = PBXBuildFile; fileRef = FA8F317CD4B8BFCA89A5E085 /* sample_pocketTTS_de_bill_boerst.m4a */; };
 		FECBA71DA9645D5134C74602 /* sample_phonon_de_mika.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 49CA6DA9F2904BEE4B9E8850 /* sample_phonon_de_mika.m4a */; };
 		FF4AE58F84E0879C26D52B16 /* sample_kokoro_if_sara.m4a in Resources */ = {isa = PBXBuildFile; fileRef = BD765F227FF0F983FF0EEAC9 /* sample_kokoro_if_sara.m4a */; };
@@ -845,6 +849,7 @@
 		23284BF3D12B6C199C38F2A5 /* PocketEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketEngine.swift; sourceTree = "<group>"; };
 		2332773146DAF4CC17E14F86 /* sample_kokoro_am_michael.m4a */ = {isa = PBXFileReference; path = sample_kokoro_am_michael.m4a; sourceTree = "<group>"; };
 		23E569208145B2FAC7091FC4 /* sample_phonon_en_micah.m4a */ = {isa = PBXFileReference; path = sample_phonon_en_micah.m4a; sourceTree = "<group>"; };
+		248CBBC26A9D0634C495B6E6 /* desk_banner.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = desk_banner.jpg; sourceTree = "<group>"; };
 		25F09A2FECA2F1F201759859 /* sample_pocketTTS_it_caro_davy.m4a */ = {isa = PBXFileReference; path = sample_pocketTTS_it_caro_davy.m4a; sourceTree = "<group>"; };
 		264E75765C12143C0B3E32A5 /* sample_pocketTTS_es_estelle.m4a */ = {isa = PBXFileReference; path = sample_pocketTTS_es_estelle.m4a; sourceTree = "<group>"; };
 		268C7F3D485117CED5304F37 /* scene_water.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scene_water.json; sourceTree = "<group>"; };
@@ -1005,6 +1010,7 @@
 		614E188DA7296F160CF318B1 /* EPUBExtractorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPUBExtractorTests.swift; sourceTree = "<group>"; };
 		618393C5C5EAC84B5EB9BA90 /* sample_kokoro_em_alex.m4a */ = {isa = PBXFileReference; path = sample_kokoro_em_alex.m4a; sourceTree = "<group>"; };
 		61F2919983F333B96A925734 /* LiveTestGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTestGate.swift; sourceTree = "<group>"; };
+		621F53A91916585F7670A072 /* desk_banner_tile.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = desk_banner_tile.jpg; sourceTree = "<group>"; };
 		6227D713A8A5719C2B82DE79 /* scene_cyberpunk_neon1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = scene_cyberpunk_neon1.png; sourceTree = "<group>"; };
 		626B6F7F083C1C0BDDCEB166 /* phonon_bridge.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = phonon_bridge.py; sourceTree = "<group>"; };
 		62CE4C3023B1A9A6068D12D6 /* VoicePreviewPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePreviewPlayer.swift; sourceTree = "<group>"; };
@@ -1066,6 +1072,7 @@
 		734C49A986AB8A5C8A051442 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		737BEB0122F265E8A391561C /* HuggingFaceAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuggingFaceAccount.swift; sourceTree = "<group>"; };
 		73A17F468842AA3D0979B3B4 /* sample_phonon_es_borja.m4a */ = {isa = PBXFileReference; path = sample_phonon_es_borja.m4a; sourceTree = "<group>"; };
+		73F7CF7C6D6A7A49723AD9F1 /* desk_eyes_closed.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = desk_eyes_closed.png; sourceTree = "<group>"; };
 		743377510ECCDF7A66C3680B /* DebugAutomation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugAutomation.swift; sourceTree = "<group>"; };
 		74A344BF189D0E66BFE48675 /* sample_kitten_en_grace.m4a */ = {isa = PBXFileReference; path = sample_kitten_en_grace.m4a; sourceTree = "<group>"; };
 		74B407BB807CBCC9D68BE137 /* PreparationReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparationReport.swift; sourceTree = "<group>"; };
@@ -1225,6 +1232,7 @@
 		B2AC9235B61DC632C52624AB /* sample_kitten_en_max.m4a */ = {isa = PBXFileReference; path = sample_kitten_en_max.m4a; sourceTree = "<group>"; };
 		B3098FB177FA3BD6CC68B07A /* sample_pocketTTS_es_juergen.m4a */ = {isa = PBXFileReference; path = sample_pocketTTS_es_juergen.m4a; sourceTree = "<group>"; };
 		B3969A962F72A84EE1D11BF4 /* sample_pocketTTS_en_cosette.m4a */ = {isa = PBXFileReference; path = sample_pocketTTS_en_cosette.m4a; sourceTree = "<group>"; };
+		B4060FA59336E8DAF80877E9 /* DeskBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeskBanner.swift; sourceTree = "<group>"; };
 		B447278FCAD73D07CBE3A2D0 /* sample_pocketTTS_it_anna.m4a */ = {isa = PBXFileReference; path = sample_pocketTTS_it_anna.m4a; sourceTree = "<group>"; };
 		B50946632F3E6F68AC1F3993 /* fire_evt_4.m4a */ = {isa = PBXFileReference; path = fire_evt_4.m4a; sourceTree = "<group>"; };
 		B5A2A8F27E811AFF1F009718 /* shelf_mug.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shelf_mug.png; sourceTree = "<group>"; };
@@ -1458,6 +1466,9 @@
 		089644253C769E29803EFE51 /* Scenes */ = {
 			isa = PBXGroup;
 			children = (
+				621F53A91916585F7670A072 /* desk_banner_tile.jpg */,
+				248CBBC26A9D0634C495B6E6 /* desk_banner.jpg */,
+				73F7CF7C6D6A7A49723AD9F1 /* desk_eyes_closed.png */,
 				F5A409BCE497BCFA39F7A9CE /* scene_cyberpunk_light.png */,
 				FDC1A8607B85F84A5367F7E5 /* scene_cyberpunk_neon0.png */,
 				6227D713A8A5719C2B82DE79 /* scene_cyberpunk_neon1.png */,
@@ -1532,6 +1543,7 @@
 				E9B5BD96B5F42F8B0D561F8B /* BookCoverView.swift */,
 				6D4EFC20BDBBB2FB29B33F82 /* BookshelfView.swift */,
 				A2D804CD36E510997609BB7F /* ChapterTimelineView.swift */,
+				B4060FA59336E8DAF80877E9 /* DeskBanner.swift */,
 				CDC9AEA409EB411E91C59E80 /* ImportDropZone.swift */,
 				7B4F00C06ECF868FA47388E5 /* LibraryHomeView.swift */,
 				71C8A0A842EF1A1E2E33E0BF /* PixelArt.swift */,
@@ -2594,6 +2606,9 @@
 				41B2240940F8B47AE8763CA5 /* PixelifySans-OFL.txt in Resources */,
 				9011BB97CA684CA1F1632D45 /* PixelifySans.ttf in Resources */,
 				4612657BC66C2D4432F2D442 /* Localizable.xcstrings in Resources */,
+				2F6715AD7051FEBCCA37D76B /* desk_banner.jpg in Resources */,
+				5826272C6EBC2020489C099E /* desk_banner_tile.jpg in Resources */,
+				FE5CC32350EEF88346D3C82B /* desk_eyes_closed.png in Resources */,
 				0C13B23ED162E912037BC37B /* scene_cyberpunk.json in Resources */,
 				E2DC560D8BDE1558D9EA3902 /* scene_cyberpunk_light.png in Resources */,
 				411CEA1DC592DE86FDE7580D /* scene_cyberpunk_neon0.png in Resources */,
@@ -3106,6 +3121,7 @@
 				D869419195F05CD49A79D258 /* BookCoverView.swift in Sources */,
 				4A645C392C5033C6DD103284 /* BookshelfView.swift in Sources */,
 				3B71AA9DD989790753BC6E0C /* ChapterTimelineView.swift in Sources */,
+				E5017656AAD9ED10707D22F3 /* DeskBanner.swift in Sources */,
 				5AEEEA2E8032428A03EDD53E /* ImportDropZone.swift in Sources */,
 				8034D6E8D4CF896F36527713 /* LibraryHomeView.swift in Sources */,
 				37FF3FB5B63C1B5786FFF2FA /* PixelArt.swift in Sources */,

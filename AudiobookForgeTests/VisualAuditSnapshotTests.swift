@@ -734,4 +734,40 @@ final class VisualAuditSnapshotTests: XCTestCase {
         }
         try render(settingsView, size: windowSize, appearance: .darkAqua, to: "settings.jpg")
     }
+
+    /// v5.1 desk banner with waiting books (piles left of the cat, notes,
+    /// "+N" slip) at a typical and a narrow width.
+    func testRenderDeskBanner() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let libraryStore = LibraryStore(fileURL: tempDir.appendingPathComponent("library.json"))
+        let settingsStore = SettingsStore(fileURL: tempDir.appendingPathComponent("settings.json"))
+        let pipelineController = PipelineController(libraryStore: libraryStore, settingsStore: settingsStore)
+        let books = (0..<13).map { index in
+            BookProject(title: "Buch \(index + 1)", author: "Autor", sourceType: .pdf, sourceURL: URL(fileURLWithPath: "/tmp/b.pdf"),
+                        chapters: [], outputFormat: .mp3Chapters, voice: "af_heart", speechSpeed: 1.0)
+        }
+        struct Host: View {
+            let books: [BookProject]
+            @Namespace private var namespace
+            var body: some View {
+                ShelfDeskView(books: books, targets: [], namespace: namespace,
+                              suggestion: { book in
+                                  book.title.hasSuffix("2") ? nil : ShelfTarget(id: "topic.medicine", title: "Medizin & Gesundheit", systemImage: "cross.case")
+                              },
+                              onOpen: { _ in })
+                    .padding(20)
+            }
+        }
+        for (width, name) in [(CGFloat(900), "desk_banner_wide.png"), (CGFloat(560), "desk_banner_narrow.png")] {
+            let view = Host(books: books)
+                .environment(libraryStore)
+                .environment(settingsStore)
+                .environment(pipelineController)
+                .environment(PlaybackSession())
+                .environment(FunCenter())
+                .frame(width: width, height: 320)
+            try render(view, size: CGSize(width: width, height: 320), to: name)
+        }
+    }
 }

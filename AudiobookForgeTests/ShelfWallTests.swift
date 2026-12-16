@@ -205,4 +205,38 @@ final class ShelfWallTests: XCTestCase {
         let odd = ShelfCatRoutine(home: .zero, targets: [], nap: nil, uprights: [0], cycle: 1)
         XCTAssertEqual(odd.steps.dropFirst().first?.act, .stretch, "rounds alternate grooming and stretching")
     }
+
+    /// Desk banner: the picture keeps its aspect within 170…250 pt, the cat
+    /// (right side) stays in view, wide windows get extra bookcases on the
+    /// left, and the desk holds whole piles only.
+    func testDeskBannerLayout() {
+        let fitting = DeskBannerLayout(width: 700)
+        XCTAssertEqual(fitting.height, 700 / DeskBannerArt.aspect, accuracy: 0.01)
+        XCTAssertEqual(fitting.artX, 0, accuracy: 0.01, "picture fits exactly")
+
+        let wide = DeskBannerLayout(width: 1400)
+        XCTAssertEqual(wide.height, DeskBannerLayout.maxHeight)
+        XCTAssertGreaterThan(wide.artX, 0, "room on the left for repeated bookcases")
+        XCTAssertGreaterThan(wide.pilesFit, fitting.pilesFit)
+
+        let narrow = DeskBannerLayout(width: 400)
+        XCTAssertEqual(narrow.height, DeskBannerLayout.minHeight)
+        XCTAssertLessThan(narrow.artX, 0, "the left of the picture is cut off")
+        let cat = narrow.rect(DeskBannerArt.cat)
+        XCTAssertGreaterThanOrEqual(cat.minX, 0, "the cat stays in view")
+        XCTAssertLessThanOrEqual(cat.maxX, 400.5)
+        XCTAssertEqual(narrow.pilesFit, 1, "at least one pile")
+
+        XCTAssertEqual(fitting.visibleBooks(of: 3), 3)
+        XCTAssertEqual(fitting.visibleBooks(of: 100), fitting.pilesFit * DeskBannerLayout.pileSize)
+    }
+
+    /// The banner art ships with the app.
+    func testDeskBannerArtIsBundled() throws {
+        let banner = try XCTUnwrap(PixelSceneSupport.image("desk_banner", ext: "jpg"))
+        XCTAssertEqual(CGSize(width: banner.width, height: banner.height), DeskBannerArt.size)
+        let eyes = try XCTUnwrap(PixelSceneSupport.image("desk_eyes_closed"))
+        XCTAssertEqual(CGSize(width: eyes.width, height: eyes.height), DeskBannerArt.eyes.size)
+        XCTAssertNotNil(PixelSceneSupport.image("desk_banner_tile", ext: "jpg"))
+    }
 }

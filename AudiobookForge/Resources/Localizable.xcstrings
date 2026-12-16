@@ -1509,6 +1509,35 @@
         }
       }
     },
+    "+%d weitere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d more"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d más"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d autres"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d altri"
+          }
+        }
+      }
+    },
     "0 = aus": {
       "extractionState": "manual",
       "localizations": {
@@ -8610,6 +8639,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Il gatto della biblioteca veglia finché tutto è sistemato"
+          }
+        }
+      }
+    },
+    "Die Bibliothekskatze schläft — alles ist einsortiert": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library cat is asleep — everything is shelved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El gato de la biblioteca duerme — todo está colocado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le chat de la bibliothèque dort — tout est rangé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il gatto della biblioteca dorme — tutto è sistemato"
           }
         }
       }
@@ -22327,6 +22385,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Altro"
+          }
+        }
+      }
+    },
+    "Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More books are waiting — “Accept all suggestions” shelves them"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay más libros esperando — «Aceptar todas las sugerencias» los coloca"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D'autres livres attendent — « Accepter toutes les suggestions » les range"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altri libri aspettano — «Accetta tutti i suggerimenti» li sistema"
           }
         }
       }

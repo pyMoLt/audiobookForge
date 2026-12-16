@@ -42,6 +42,11 @@ Drop a PDF or EPUB into AudiobookForge, review the detected chapters, pick a voi
 - Optional **AI chapter outlining** merges fragmented sections and carries transition context across chunk boundaries.
 - Optional **Vision pass** crops charts and diagrams from PDFs and weaves concise spoken figure descriptions into the narration.
 
+**Your library as a pixel bookcase**
+- Books stand on a pixel-art bookcase grouped by topic, folder or author; split it into **walls** you switch with tabs, and let compartments grow with their books.
+- New books wait on the **sorting desk** — a picture banner with the library cat, who sleeps while it is empty — until you shelve them by drag and drop or right-click — or switch on automatic shelving.
+- Decorate with 20 pixel objects (lamps, ladder, globe, microscope, fairy lights …), placed freely in a compartment or on top of the bookcase.
+
 **Built-in player & ambient soundscapes**
 - Listen inside the app with chapter navigation, playback speed control, sleep timer and automatic position memory.
 - Layer procedural pixel-art scenes and **CC0 ambient soundscapes** (fireplace, rain, thunderstorm, ocean waves, stream, night forest, cyberpunk city, night train) underneath your book, with randomized stereo one-shot events.
@@ -99,7 +104,7 @@ Requirements: a Mac with Apple Silicon (M1 or newer) and macOS 26 or newer.
 |---|---|
 | Books, extracted text, chapter audio, voice clones and library data | Stay on your Mac (`~/Library/Application Support/AudiobookForge`) |
 | AI summaries & figure descriptions | Sent only to the local/LAN OpenAI-compatible endpoint you configure (`127.0.0.1` by default) |
-| Network | Only when you download TTS model weights from Hugging Face |
+| Network | Only when you download TTS models, runtimes or voices — speech synthesis itself runs strictly offline once a model is installed |
 
 AudiobookForge never uploads your documents, voice recordings or listening history to any external service.
 

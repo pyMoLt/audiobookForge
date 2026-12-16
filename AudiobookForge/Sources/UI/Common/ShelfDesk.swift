@@ -173,9 +173,11 @@ struct ShelfHop: ViewModifier {
 
 // MARK: - Desk view
 
-/// The librarian's desk above the case: waiting books lie in piles with a
-/// note naming the suggested compartment; the cat keeps watch while there
-/// is work. Drag a book onto a compartment, or right-click it.
+/// The librarian's desk above the case, a picture banner (v5.1): the cat
+/// sleeps while the desk is empty and keeps watch (blinking) while books
+/// wait. Waiting books lie in piles to her left with a note naming the
+/// suggested compartment. Drag a book onto a compartment, or right-click
+/// it; drop one back onto the desk. Click the cat to pet her.
 struct ShelfDeskView: View {
     let books: [BookProject]
     let targets: [ShelfTarget]
@@ -185,68 +187,38 @@ struct ShelfDeskView: View {
 
     @Environment(LibraryStore.self) private var libraryStore
     @Environment(FunCenter.self) private var fun
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.energyAnimates) private var energyAnimates
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dropTargeted = false
+    @State private var pets = 0
+    @State private var width: CGFloat = 800
 
-    private static let pileSize = 4
+    /// Lying books are drawn smaller than standing spines.
+    private static let bookScale: CGFloat = 0.55
     private var desk: ShelfDeskStore { ShelfDeskStore.shared }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Label {
-                    Text(books.count == 1 ? L("1 Buch wartet aufs Einsortieren") : String(format: L("%d Bücher warten aufs Einsortieren"), books.count))
-                } icon: {
-                    Image(systemName: "tray.full")
-                }
-                .flowFont(.callout, weight: .semibold)
-                Spacer()
-                Button {
-                    withAnimation(Theme.Motion.flow) {
-                        for book in books { ShelfShelving.shelve(book, into: nil, library: libraryStore, fun: fun) }
-                    }
-                } label: {
-                    Label("Alle Vorschläge übernehmen", systemImage: "checkmark.circle")
-                }
-                .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
-                .help("Jedes Buch in das Fach stellen, das sein Zettel vorschlägt")
+        let layout = DeskBannerLayout(width: width)
+        ZStack(alignment: .topLeading) {
+            DeskBannerBackdrop(mood: books.isEmpty ? .sleeping : .watching,
+                               cheer: desk.shelvedCount + pets,
+                               animated: energyAnimates && !reduceMotion)
+            piles(layout)
+            catSpot(layout)
+            if !books.isEmpty {
+                // Stays left of the cat's face.
+                header.frame(maxWidth: max(220, layout.rect(DeskBannerArt.cat).minX), alignment: .leading)
             }
-            counter
         }
-    }
-
-    private var counter: some View {
-        let u = PixelShelf.unit
-        let piles = stride(from: 0, to: books.count, by: Self.pileSize).map { Array(books[$0..<min($0 + Self.pileSize, books.count)]) }
-        return ZStack(alignment: .bottom) {
-            // The desk: a top board on a panelled front.
-            VStack(spacing: 0) {
-                PixelWood(vertical: false, dark: colorScheme == .dark).frame(height: 4 * u)
-                PixelPanel(dark: colorScheme == .dark).frame(height: 10 * u)
-            }
-            .overlay {
-                if dropTargeted { Rectangle().strokeBorder(Color.accentColor, lineWidth: 2) }
-            }
-            HStack(alignment: .bottom, spacing: 6 * u) {
-                ForEach(Array(piles.enumerated()), id: \.offset) { _, pile in
-                    VStack(spacing: 1) {
-                        ForEach(pile.reversed()) { book in lyingBook(book) }
-                    }
-                }
-                Spacer(minLength: 0)
-                DeskCat()
-                    .padding(.trailing, 6 * u)
-            }
-            .padding(.horizontal, 6 * u)
-            .padding(.bottom, 14 * u)
+        .frame(height: layout.height)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(dropTargeted ? Color.accentColor : Color.black.opacity(0.25), lineWidth: dropTargeted ? 3 : 1)
         }
-        .background {
-            Rectangle()
-                .fill(Color.black.opacity(colorScheme == .dark ? 0.45 : 0.18))
-                .frame(height: 14 * u)
-                .offset(x: 2 * u, y: 2 * u)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-        }
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
         .dropDestination(for: String.self) { items, _ in
             guard let item = items.first, item.hasPrefix("abf-book:"),
                   let id = UUID(uuidString: String(item.dropFirst(9))) else { return false }
@@ -255,11 +227,100 @@ struct ShelfDeskView: View {
         } isTargeted: { dropTargeted = $0 }
     }
 
-    /// A spine turned on its side, with the suggestion note.
+    /// How many books wait, and taking every suggestion at once.
+    private var header: some View {
+        let count = Label {
+            Text(books.count == 1 ? L("1 Buch wartet aufs Einsortieren") : String(format: L("%d Bücher warten aufs Einsortieren"), books.count))
+        } icon: {
+            Image(systemName: "tray.full")
+        }
+        .flowFont(.callout, weight: .semibold)
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                count
+                acceptAll(compact: false)
+            }
+            HStack(spacing: 8) {
+                count
+                acceptAll(compact: true)
+            }
+            acceptAll(compact: false)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        // Opaque enough to read over the picture; no blur (energy).
+        .background(Capsule().fill(Color.black.opacity(0.62)))
+        .padding(10)
+    }
+
+    private func acceptAll(compact: Bool) -> some View {
+        Button {
+            withAnimation(Theme.Motion.flow) {
+                for book in books { ShelfShelving.shelve(book, into: nil, library: libraryStore, fun: fun) }
+            }
+        } label: {
+            if compact {
+                Image(systemName: "checkmark.circle")
+                    .accessibilityLabel(Text("Alle Vorschläge übernehmen"))
+            } else {
+                Label("Alle Vorschläge übernehmen", systemImage: "checkmark.circle")
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
+        .environment(\.colorScheme, .dark)
+        .help("Jedes Buch in das Fach stellen, das sein Zettel vorschlägt")
+    }
+
+    /// Waiting books in piles on the desk, bottoms on the desk surface.
+    private func piles(_ layout: DeskBannerLayout) -> some View {
+        let shown = Array(books.prefix(layout.visibleBooks(of: books.count)))
+        let piles = stride(from: 0, to: shown.count, by: DeskBannerLayout.pileSize)
+            .map { Array(shown[$0..<min($0 + DeskBannerLayout.pileSize, shown.count)]) }
+        let hidden = books.count - shown.count
+        return HStack(alignment: .bottom, spacing: 0) {
+            ForEach(Array(piles.enumerated()), id: \.offset) { _, pile in
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(pile.reversed()) { book in lyingBook(book) }
+                }
+                .frame(width: DeskBannerLayout.pileWidth, alignment: .leading)
+            }
+            if hidden > 0 {
+                Text(String(format: L("+%d weitere"), hidden))
+                    .appFont(size: 11, weight: .bold)
+                    .fixedSize()
+                    .foregroundStyle(Color.black.opacity(0.75))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(Rectangle().fill(Color(red: 1, green: 0.93, blue: 0.55)))
+                    .rotationEffect(.degrees(4))
+                    .help("Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein")
+            }
+        }
+        .padding(.leading, 16)
+        .frame(width: max(DeskBannerLayout.pileWidth + 16, layout.deskWidth), height: layout.deskRestY, alignment: .bottomLeading)
+    }
+
+    /// Hover help and petting on the cat.
+    private func catSpot(_ layout: DeskBannerLayout) -> some View {
+        let rect = layout.rect(DeskBannerArt.cat)
+        return Color.clear
+            .contentShape(Rectangle())
+            .frame(width: rect.width, height: rect.height)
+            .offset(x: rect.minX, y: rect.minY)
+            .onTapGesture { pets += 1 }
+            .help(books.isEmpty ? L("Die Bibliothekskatze schläft — alles ist einsortiert") : L("Die Bibliothekskatze passt auf, bis alles einsortiert ist"))
+            .accessibilityHidden(true)
+    }
+
+    /// A spine turned on its side, with the suggestion note on its end.
     private func lyingBook(_ book: BookProject) -> some View {
-        let u = PixelShelf.unit
-        let width = (ShelfArrangement.spineWidth(for: book) / u).rounded() * u
-        let height = (ShelfArrangement.spineHeight(for: book) / u).rounded() * u * 0.8
+        let scale = Self.bookScale
+        let width = ShelfArrangement.spineWidth(for: book)
+        let height = ShelfArrangement.spineHeight(for: book)
         let hint = suggestion(book)
         return HStack(spacing: 4) {
             BookSpine(book: book, isOpening: false, namespace: namespace, onOpen: { onOpen(book) },
@@ -270,45 +331,23 @@ struct ShelfDeskView: View {
                                 ShelfShelving.shelve(book, into: target?.id, library: libraryStore, fun: fun)
                             }
                         }))
-                .frame(width: width, height: height / 0.8)
-                .scaleEffect(0.8)
-                // Turned clockwise: the spine title reads left to right.
-                .rotationEffect(.degrees(90))
-                .frame(width: height, height: width * 0.8)
+            .frame(width: width, height: height)
+            .scaleEffect(scale)
+            // Turned clockwise: the spine title reads left to right.
+            .rotationEffect(.degrees(90))
+            .frame(width: height * scale, height: width * scale)
             if let hint {
                 Label(hint.title, systemImage: hint.systemImage)
                     .appFont(size: 9.5, weight: .semibold)
                     .lineLimit(1)
                     .foregroundStyle(Color.black.opacity(0.75))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
                     .background(Rectangle().fill(Color(red: 1, green: 0.93, blue: 0.55)))
+                    .frame(maxWidth: 108, alignment: .leading)
                     .rotationEffect(.degrees(-3))
                     .help("Vorschlag: \(hint.title) — ziehen oder Rechtsklick zum Einsortieren")
             }
-        }
-    }
-}
-
-/// The cat on duty at the desk: one still frame of the shelf cat's sheet
-/// (sitting), no animation — it only shows while books wait.
-struct DeskCat: View {
-    private static let frame: CGImage? = {
-        guard let sheet = PixelSceneSupport.image("shelf_cat") else { return nil }
-        let width = sheet.width / Int(PixelShelf.catFrames)
-        return sheet.cropping(to: CGRect(x: 0, y: 0, width: width, height: sheet.height))
-    }()
-
-    var body: some View {
-        if let image = Self.frame {
-            Image(decorative: image, scale: 1)
-                .interpolation(.none)
-                .resizable()
-                .frame(width: CGFloat(image.width) * PixelShelf.unit * PixelShelf.catScale,
-                       height: CGFloat(image.height) * PixelShelf.unit * PixelShelf.catScale)
-                .scaleEffect(x: -1, y: 1)
-                .help("Die Bibliothekskatze passt auf, bis alles einsortiert ist")
-                .accessibilityHidden(true)
         }
     }
 }

@@ -28,10 +28,10 @@ enum PixelSceneSupport {
         return c
     }()
 
-    static func image(_ name: String) -> CGImage? {
-        let key = name as NSString
+    static func image(_ name: String, ext: String = "png") -> CGImage? {
+        let key = "\(name).\(ext)" as NSString
         if let cached = cache.object(forKey: key) { return cached }
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+        guard let url = Bundle.main.url(forResource: name, withExtension: ext),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         cache.setObject(image, forKey: key)
