@@ -33,6 +33,13 @@ if [ ! -d "$APP_PATH" ]; then
     exit 1
 fi
 
+# No build paths in the shipped binary (they contain the builder's user
+# name): drop debug and local symbols before signing.
+echo "==> strip debug symbols"
+strip -S -x "$APP_PATH/Contents/MacOS/AudiobookForge"
+# Python byte-code caches are build-machine leftovers, not app resources.
+find "$APP_PATH/Contents/Resources" \( -name "*.pyc" -o -name "__pycache__" \) -prune -exec rm -rf {} +
+
 echo "==> codesign (ad-hoc)"
 codesign --force --deep --sign - "$APP_PATH"
 codesign --verify --deep --strict "$APP_PATH"

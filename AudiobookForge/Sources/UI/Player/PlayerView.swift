@@ -754,6 +754,8 @@ struct AmbientPicker: View {
     let controller: AmbientController
     var bookIsPlaying: Bool
     @Environment(\.flowAccent) private var accent
+    /// Sound without motion (read by ContentView for the scene).
+    @AppStorage(AmbientController.stillSceneKey) private var ambientStill = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -794,6 +796,19 @@ struct AmbientPicker: View {
             VStack(alignment: .leading, spacing: 10) {
                 labeledSlider("Intensität", systemImage: "flame", value: Binding(get: { controller.intensity }, set: { controller.setIntensity($0) }))
                 labeledSlider("Lautstärke", systemImage: "speaker.wave.2", value: Binding(get: { controller.volume }, set: { controller.setVolume($0) }))
+                // Sound without motion: the scene stays a still picture (v5.2.1).
+                HStack(spacing: 10) {
+                    Image(systemName: "pause.rectangle")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18)
+                    Text("Ohne Animation").flowFont(.callout)
+                    Spacer(minLength: 0)
+                    Toggle("Ohne Animation", isOn: $ambientStill)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
+                .help("Die Szene bleibt ein Standbild, der Klang läuft weiter")
             }
             .disabled(controller.scene == nil)
             .opacity(controller.scene == nil ? 0.5 : 1)

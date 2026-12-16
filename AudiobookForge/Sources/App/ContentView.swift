@@ -58,8 +58,13 @@ struct ContentView: View {
     private var powerMode: PowerMode { PowerMonitor.shared.mode(for: settingsStore.settings) }
 
     private var ambientMotionAllowed: Bool {
-        !reduceMotion && settingsStore.settings.motionMode == .system && decorationsAnimate
+        !reduceMotion && settingsStore.settings.motionMode == .system && decorationsAnimate && !ambientStill
     }
+
+    /// "Ohne Animation" in the ambience panel: the scene stays still, the sound plays.
+    @AppStorage(AmbientController.stillSceneKey) private var ambientStill = false
+    /// Settings → Appearance → Pixel-Detail.
+    @AppStorage(PixelDetail.key) private var pixelDetail: PixelDetail = .low
 
     /// Decorative motion (background drift, shelf cat, scenes): only in an
     /// energy mode that allows it and while a window is on screen.
@@ -68,7 +73,9 @@ struct ContentView: View {
     /// The scene only moves while its sound runs (book playing or the
     /// short preview); paused it is a still picture (energy, 2026-12-16:
     /// a paused fire kept WindowServer at ~40 % CPU and the GPU at ~45 %).
-    private var ambientAnimates: Bool { ambientMotionAllowed && playback.ambient.isAudible }
+    /// …and only while the app is in front: in the background the scene is a
+    /// still picture (the sound keeps playing).
+    private var ambientAnimates: Bool { ambientMotionAllowed && playback.ambient.isAudible && PowerMonitor.shared.appActive }
 
     private var showsAmbientVisuals: Bool {
         guard playback.ambient.scene != nil, let bookID = playback.bookID else { return false }
@@ -84,8 +91,10 @@ struct ContentView: View {
 
             if showsAmbientVisuals, let scene = playback.ambient.scene {
                 PixelSceneView(scene: scene, intensity: playback.ambient.intensity, animated: ambientAnimates,
-                               contentOffsetX: 0,
-                               lastFlash: playback.ambient.lastFlash)
+                               // the sidebar pushes the content right: centre the scene behind it
+                               contentOffsetX: showsSidebar ? sidebarWidth / 2 : 0,
+                               lastFlash: playback.ambient.lastFlash,
+                               detail: pixelDetail)
                     .ignoresSafeArea()
                 .transition(.opacity)
             }

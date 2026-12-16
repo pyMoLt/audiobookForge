@@ -258,6 +258,9 @@ struct SplitMix64: Sendable {
 @MainActor
 @Observable
 final class AmbientController {
+    /// UserDefaults key: play the ambience without scene animation (v5.2.1).
+    nonisolated static let stillSceneKey = "ambient.stillScene"
+
     private(set) var scene: AmbientSound?
     /// 0…1 linear gain of the ambience relative to the book.
     private(set) var volume: Double = 0.35

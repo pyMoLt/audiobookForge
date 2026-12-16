@@ -206,22 +206,23 @@ final class ShelfWallTests: XCTestCase {
         XCTAssertEqual(odd.steps.dropFirst().first?.act, .stretch, "rounds alternate grooming and stretching")
     }
 
-    /// Desk banner: the picture keeps its aspect within 170…250 pt, the cat
+    /// Desk banner: art pixels shown 1.5 or 2 pt big (crisp), the cat
     /// (right side) stays in view, wide windows get extra bookcases on the
     /// left, and the desk holds whole piles only.
     func testDeskBannerLayout() {
-        let fitting = DeskBannerLayout(width: 700)
-        XCTAssertEqual(fitting.height, 700 / DeskBannerArt.aspect, accuracy: 0.01)
-        XCTAssertEqual(fitting.artX, 0, accuracy: 0.01, "picture fits exactly")
+        let fitting = DeskBannerLayout(width: 640)
+        XCTAssertEqual(fitting.scale, 2)
+        XCTAssertEqual(fitting.height, DeskBannerArt.size.height * 2)
+        XCTAssertEqual(fitting.artX, 0, accuracy: 0.01, "art fits exactly")
 
         let wide = DeskBannerLayout(width: 1400)
-        XCTAssertEqual(wide.height, DeskBannerLayout.maxHeight)
+        XCTAssertEqual(wide.scale, 2)
         XCTAssertGreaterThan(wide.artX, 0, "room on the left for repeated bookcases")
         XCTAssertGreaterThan(wide.pilesFit, fitting.pilesFit)
 
         let narrow = DeskBannerLayout(width: 400)
-        XCTAssertEqual(narrow.height, DeskBannerLayout.minHeight)
-        XCTAssertLessThan(narrow.artX, 0, "the left of the picture is cut off")
+        XCTAssertEqual(narrow.scale, 1.5)
+        XCTAssertLessThan(narrow.artX, 0, "the left of the art is cut off")
         let cat = narrow.rect(DeskBannerArt.cat)
         XCTAssertGreaterThanOrEqual(cat.minX, 0, "the cat stays in view")
         XCTAssertLessThanOrEqual(cat.maxX, 400.5)
@@ -231,12 +232,30 @@ final class ShelfWallTests: XCTestCase {
         XCTAssertEqual(fitting.visibleBooks(of: 100), fitting.pilesFit * DeskBannerLayout.pileSize)
     }
 
-    /// The banner art ships with the app.
-    func testDeskBannerArtIsBundled() throws {
-        let banner = try XCTUnwrap(PixelSceneSupport.image("desk_banner", ext: "jpg"))
-        XCTAssertEqual(CGSize(width: banner.width, height: banner.height), DeskBannerArt.size)
-        let eyes = try XCTUnwrap(PixelSceneSupport.image("desk_eyes_closed"))
-        XCTAssertEqual(CGSize(width: eyes.width, height: eyes.height), DeskBannerArt.eyes.size)
-        XCTAssertNotNil(PixelSceneSupport.image("desk_banner_tile", ext: "jpg"))
+    /// The banner is drawn from code: the room band, the bookcase tile and
+    /// every pose of the cat.
+    func testDeskBannerArtIsDrawn() throws {
+        let room = try XCTUnwrap(DeskBannerArt.roomImage)
+        XCTAssertEqual(CGSize(width: room.width, height: room.height), DeskBannerArt.size)
+        XCTAssertEqual(DeskBannerArt.tileImage?.width, Int(DeskBannerArt.tileWidth))
+        for pose in DeskCatPoses.Pose.allCases {
+            let image = try XCTUnwrap(DeskCatPoses.images[pose], "\(pose)")
+            XCTAssertEqual(CGSize(width: image.width, height: image.height), DeskBannerArt.cat.size)
+        }
+        XCTAssertNotEqual(DeskCatPoses.images[.open]?.dataProvider?.data as Data?, DeskCatPoses.images[.closed]?.dataProvider?.data as Data?,
+                          "closed eyes look different")
+        // high detail: twice the pixels for the same frames
+        let fine = try XCTUnwrap(DeskBannerArt.roomImage(for: .high))
+        XCTAssertEqual(CGSize(width: fine.width, height: fine.height), CGSize(width: DeskBannerArt.size.width * 2, height: DeskBannerArt.size.height * 2))
+        XCTAssertEqual(DeskBannerArt.tileImage(for: .high)?.width, Int(DeskBannerArt.tileWidth) * 2)
+        for pose in DeskCatPoses.Pose.allCases {
+            let image = try XCTUnwrap(DeskCatPoses.images(for: .high)[pose], "\(pose)")
+            XCTAssertEqual(CGSize(width: image.width, height: image.height), CGSize(width: DeskBannerArt.cat.width * 2, height: DeskBannerArt.cat.height * 2))
+        }
+        let sheet = try XCTUnwrap(ShelfCatView.sheet(.low)), detailed = try XCTUnwrap(ShelfCatView.sheet(.high))
+        XCTAssertEqual(detailed.width, sheet.width * 2, "the shelf cat's sheet keeps its frames")
+        XCTAssertEqual(detailed.height, sheet.height * 2)
+        XCTAssertLessThanOrEqual(DeskBannerArt.cat.maxX, DeskBannerArt.size.width)
+        XCTAssertLessThanOrEqual(DeskBannerArt.cat.maxY, DeskBannerArt.size.height)
     }
 }

@@ -3713,6 +3713,35 @@
         }
       }
     },
+    "Ambiente-Szenen und Bibliothek: grob gepixelt oder feiner mit mehr Details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambient scenes and library: chunky pixels or finer with more detail."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escenas de ambiente y biblioteca: píxeles gruesos o más finos con más detalle."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scènes d'ambiance et bibliothèque : gros pixels ou plus fin avec plus de détails."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scene d'ambiente e biblioteca: pixel grossi o più fini con più dettagli."
+          }
+        }
+      }
+    },
     "Ambiente: Kaminfeuer, Regen, Gewitter, Meer, Bach, Dschungel": {
       "extractionState": "manual",
       "localizations": {
@@ -8813,6 +8842,35 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "The voice is designed once from your description. The chosen candidate then serves as a fixed cloning reference so the speaker stays consistent across the entire audiobook."
+          }
+        }
+      }
+    },
+    "Die Szene bleibt ein Standbild, der Klang läuft weiter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scene stays a still picture; the sound keeps playing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La escena queda como imagen fija; el sonido sigue"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La scène reste une image fixe, le son continue"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La scena resta un'immagine fissa, il suono continua"
           }
         }
       }
@@ -14729,6 +14787,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dividi qui"
+          }
+        }
+      }
+    },
+    "Hoch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Élevé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alto"
           }
         }
       }
@@ -25782,6 +25869,35 @@
         }
       }
     },
+    "Niedrig": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bajo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bas"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basso"
+          }
+        }
+      }
+    },
     "Noch den Nutzungsbedingungen des Modells zustimmen (einmal je Konto), dann hier erneut prüfen.": {
       "extractionState": "manual",
       "localizations": {
@@ -26474,6 +26590,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Correggi preset del server palesemente errati (ad es. top P 95 → 0,95)"
+          }
+        }
+      }
+    },
+    "Ohne Animation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without animation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin animación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sans animation"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senza animazione"
           }
         }
       }
@@ -28040,6 +28185,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Piper: piccolo e robusto, molte voci della community, velocità in tempo reale."
+          }
+        }
+      }
+    },
+    "Pixel-Detail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pixel detail"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalle de píxeles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détail des pixels"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dettaglio pixel"
           }
         }
       }

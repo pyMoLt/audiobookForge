@@ -80,16 +80,63 @@ final class AppearanceSettingsTests: XCTestCase {
     }
 
     func testEveryAmbientSceneHasPixelArtAndSound() {
-        // v3.2: each scene ships a layout, a background image and a bed loop.
+        // v5.2: every scene is drawn from code (no image assets) and has a bed loop.
         for scene in AmbientSound.allCases {
-            let name = PixelSceneSupport.assetName(scene)
-            XCTAssertNotNil(PixelSceneSupport.layout("scene_\(name)"), "layout for \(scene)")
-            let background = ["fire": "room", "water": "land", "train": "cabin"][scene.rawValue] ?? "room"
-            let image = PixelSceneSupport.image("scene_\(name)_\(background)")
-            XCTAssertEqual(image?.width, 320, "background of \(scene)")
-            XCTAssertEqual(image?.height, 180, "background of \(scene)")
+            guard let art = PixelKit.scene(named: scene.rawValue) else { XCTFail("no code scene for \(scene)"); continue }
+            let background = art.background()
+            XCTAssertEqual(background.w, PixelKit.SW * art.nativeScale, "width of \(scene)")
+            XCTAssertEqual(background.h, PixelKit.SH * art.nativeScale, "height of \(scene)")
+            XCTAssertFalse(background.px.contains { $0 == nil }, "\(scene) leaves no hole")
+            XCTAssertEqual(background.px, art.background().px, "\(scene) draws the same picture every time")
             XCTAssertNotNil(Bundle.main.url(forResource: scene.resourceName, withExtension: "m4a"), "sound for \(scene)")
         }
+        XCTAssertNil(Bundle.main.url(forResource: "scene_fire_room", withExtension: "png"), "the old pictures are gone")
+    }
+
+    /// Something moves in every scene, and every rare event shows.
+    func testEveryCodeSceneMovesAndEveryEventShows() {
+        for scene in PixelKit.allScenes {
+            let background = scene.background()
+            func frame(_ t: Double, _ event: (index: Int, p: Double)? = nil) -> [PixelKit.C?] {
+                let l = background.copy()
+                scene.animate(l, t: t, event: event)
+                return l.px
+            }
+            XCTAssertNotEqual(frame(0.4), frame(1.7), "\(scene.name) moves")
+            XCTAssertGreaterThanOrEqual(scene.events.count, 2, "\(scene.name) has rare events")
+            for (index, event) in scene.events.enumerated() {
+                XCTAssertGreaterThan(event.duration, 0)
+                XCTAssertNotEqual(frame(5, (index, 0.5)), frame(5), "\(scene.name): \(event.name) shows")
+            }
+        }
+    }
+
+    /// Pixel detail: low (default) shows every scene at 160×90, high at
+    /// 320×180; both move, and a rare event shows at both levels.
+    func testEverySceneAtBothPixelDetails() {
+        XCTAssertEqual(PixelDetail(rawValue: "nonsense") ?? .low, .low)
+        for scene in PixelKit.allScenes {
+            for detail in PixelDetail.allCases {
+                let r = PixelKit.SceneRenderer(scene: scene, detail: detail)
+                let k = detail == .low ? 1 : 2
+                XCTAssertEqual(r.width, PixelKit.SW * k, "\(scene.name) \(detail)")
+                XCTAssertEqual(r.height, PixelKit.SH * k, "\(scene.name) \(detail)")
+                let a = r.frame(t: 0.4, event: nil), b = r.frame(t: 1.7, event: nil)
+                XCTAssertEqual(a.w, r.width); XCTAssertEqual(a.h, r.height)
+                XCTAssertFalse(a.px.contains { $0 == nil }, "\(scene.name) \(detail) leaves no hole")
+                XCTAssertNotEqual(a.px, b.px, "\(scene.name) \(detail) moves")
+                XCTAssertNotEqual(r.frame(t: 5, event: (0, 0.5)).px, r.frame(t: 5, event: nil).px, "\(scene.name) \(detail) event shows")
+            }
+        }
+    }
+
+    /// Rare events come every 5–10 minutes; a user default shortens it for testing.
+    func testSceneEventInterval() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "scene-events-\(UUID())"))
+        XCTAssertEqual(PixelSceneNSView.eventInterval(defaults: defaults, random: 0), 300)
+        XCTAssertEqual(PixelSceneNSView.eventInterval(defaults: defaults, random: 1), 600)
+        defaults.set(12.0, forKey: "scene.eventInterval")
+        XCTAssertEqual(PixelSceneNSView.eventInterval(defaults: defaults, random: 0.5), 12)
     }
 
     func testPixelArtHitsWidthAndPalette() throws {
@@ -418,6 +465,13 @@ final class DarkModeAccentTextTests: XCTestCase {
 /// need, and the playback clock ticks apart from the rest of the player.
 @MainActor
 final class IdleEnergyTests: XCTestCase {
+    /// v5.2.1: the ambient scene only moves while the app is in front.
+    func testForegroundFlagFollowsTheApp() {
+        PowerMonitor.shared.refreshActivity()
+        XCTAssertEqual(PowerMonitor.shared.appActive, NSApp?.isActive ?? true)
+        XCTAssertEqual(AmbientController.stillSceneKey, "ambient.stillScene")
+    }
+
     func testSceneRunsAtOneSharedFrameRateUnlessOverridden() {
         // Mixed rates make the display run at a common multiple, so every
         // scene animation shares one rate …

@@ -1539,6 +1539,8 @@ extension TTSEngineID {
 
 /// Erscheinungsbild (plan 9.2) — mirrors the template one to one.
 struct AppearanceSettingsSection: View {
+    /// Pixel art: coarse (default) or fine with more detail (v5.3).
+    @AppStorage(PixelDetail.key) private var pixelDetail: PixelDetail = .low
     @Environment(FunCenter.self) private var fun: FunCenter?
     @Environment(SettingsStore.self) private var settingsStore
 
@@ -1564,6 +1566,12 @@ struct AppearanceSettingsSection: View {
                         PillOption(value: MotionMode.system, label: "Fließend", shortLabel: "Fließend"),
                         PillOption(value: MotionMode.reduced, label: "Reduziert"),
                         PillOption(value: MotionMode.off, label: "Aus"),
+                    ])
+                }
+                PillRow(title: "Pixel-Detail", subtitle: "Ambiente-Szenen und Bibliothek: grob gepixelt oder feiner mit mehr Details.") {
+                    SegmentedPills(selection: $pixelDetail, options: [
+                        PillOption(value: PixelDetail.low, label: "Niedrig"),
+                        PillOption(value: PixelDetail.high, label: "Hoch"),
                     ])
                 }
             }

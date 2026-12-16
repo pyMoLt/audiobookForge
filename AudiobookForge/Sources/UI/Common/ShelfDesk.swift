@@ -189,12 +189,12 @@ struct ShelfDeskView: View {
     @Environment(FunCenter.self) private var fun
     @Environment(\.energyAnimates) private var energyAnimates
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Settings → Appearance → Pixel-Detail.
+    @AppStorage(PixelDetail.key) private var pixelDetail: PixelDetail = .low
     @State private var dropTargeted = false
     @State private var pets = 0
     @State private var width: CGFloat = 800
 
-    /// Lying books are drawn smaller than standing spines.
-    private static let bookScale: CGFloat = 0.55
     private var desk: ShelfDeskStore { ShelfDeskStore.shared }
 
     var body: some View {
@@ -202,7 +202,8 @@ struct ShelfDeskView: View {
         ZStack(alignment: .topLeading) {
             DeskBannerBackdrop(mood: books.isEmpty ? .sleeping : .watching,
                                cheer: desk.shelvedCount + pets,
-                               animated: energyAnimates && !reduceMotion)
+                               animated: energyAnimates && !reduceMotion,
+                               detail: pixelDetail)
             piles(layout)
             catSpot(layout)
             if !books.isEmpty {
@@ -283,25 +284,28 @@ struct ShelfDeskView: View {
         let hidden = books.count - shown.count
         return HStack(alignment: .bottom, spacing: 0) {
             ForEach(Array(piles.enumerated()), id: \.offset) { _, pile in
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(pile.reversed()) { book in lyingBook(book) }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(pile.reversed()) { book in lyingBook(book, scale: layout.scale) }
                 }
-                .frame(width: DeskBannerLayout.pileWidth, alignment: .leading)
+                .frame(width: layout.pileWidth, alignment: .leading)
             }
             if hidden > 0 {
-                Text(String(format: L("+%d weitere"), hidden))
-                    .appFont(size: 11, weight: .bold)
-                    .fixedSize()
-                    .foregroundStyle(Color.black.opacity(0.75))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
-                    .background(Rectangle().fill(Color(red: 1, green: 0.93, blue: 0.55)))
-                    .rotationEffect(.degrees(4))
+                // the rest is counted on a slip, in pixel art like the notes
+                pixelImage(PixelKit.slipImage(String(format: L("+%d weitere"), hidden)), scale: layout.scale)
                     .help("Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein")
+                    .accessibilityLabel(String(format: L("+%d weitere"), hidden))
             }
         }
-        .padding(.leading, 16)
-        .frame(width: max(DeskBannerLayout.pileWidth + 16, layout.deskWidth), height: layout.deskRestY, alignment: .bottomLeading)
+        .padding(.leading, 8 * layout.scale)
+        .frame(width: max(layout.pileWidth + 8 * layout.scale, layout.deskWidth), height: layout.deskRestY, alignment: .bottomLeading)
+    }
+
+    /// A drawn image, its pixels shown `scale` points big, unsmoothed.
+    private func pixelImage(_ art: PixelKit.Layer, scale: CGFloat) -> some View {
+        Image(decorative: PixelKit.cgImage(art, scale: 1), scale: 1)
+            .interpolation(.none)
+            .resizable()
+            .frame(width: CGFloat(art.w) * scale, height: CGFloat(art.h) * scale)
     }
 
     /// Hover help and petting on the cat.
@@ -316,38 +320,49 @@ struct ShelfDeskView: View {
             .accessibilityHidden(true)
     }
 
-    /// A spine turned on its side, with the suggestion note on its end.
-    private func lyingBook(_ book: BookProject) -> some View {
-        let scale = Self.bookScale
-        let width = ShelfArrangement.spineWidth(for: book)
-        let height = ShelfArrangement.spineHeight(for: book)
+    /// A pixel-art book lying on the desk, title along its spine and the
+    /// suggestion note tucked into its end; drag it onto a compartment,
+    /// right-click to shelve, click to open.
+    private func lyingBook(_ book: BookProject, scale: CGFloat) -> some View {
         let hint = suggestion(book)
-        return HStack(spacing: 4) {
-            BookSpine(book: book, isOpening: false, namespace: namespace, onOpen: { onOpen(book) },
-                      shelving: SpineShelving(
-                        suggestion: hint, targets: targets,
-                        onShelve: { target in
-                            withAnimation(Theme.Motion.flow) {
-                                ShelfShelving.shelve(book, into: target?.id, library: libraryStore, fun: fun)
-                            }
-                        }))
-            .frame(width: width, height: height)
-            .scaleEffect(scale)
-            // Turned clockwise: the spine title reads left to right.
-            .rotationEffect(.degrees(90))
-            .frame(width: height * scale, height: width * scale)
-            if let hint {
-                Label(hint.title, systemImage: hint.systemImage)
-                    .appFont(size: 9.5, weight: .semibold)
-                    .lineLimit(1)
-                    .foregroundStyle(Color.black.opacity(0.75))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(Rectangle().fill(Color(red: 1, green: 0.93, blue: 0.55)))
-                    .frame(maxWidth: 108, alignment: .leading)
-                    .rotationEffect(.degrees(-3))
-                    .help("Vorschlag: \(hint.title) — ziehen oder Rechtsklick zum Einsortieren")
+        let art = DeskBookArt.art(for: book, note: hint?.title)
+        let shelving = SpineShelving(
+            suggestion: hint, targets: targets,
+            onShelve: { target in
+                withAnimation(Theme.Motion.flow) {
+                    ShelfShelving.shelve(book, into: target?.id, library: libraryStore, fun: fun)
+                }
+            })
+        return Button { onOpen(book) } label: { pixelImage(art, scale: scale) }
+            .buttonStyle(.plain)
+            .draggable("abf-book:\(book.id.uuidString)") { pixelImage(art, scale: scale) }
+            .contextMenu {
+                Button("Öffnen", systemImage: "book") { onOpen(book) }
+                ShelvingMenuItems(shelving: shelving)
             }
-        }
+            .help(hint.map { "Vorschlag: \($0.title) — ziehen oder Rechtsklick zum Einsortieren" } ?? book.title)
+            .accessibilityLabel(book.title)
+            .accessibilityHint("Buch öffnen")
+    }
+}
+
+/// The desk books' pixel art, drawn once per book and note.
+@MainActor
+enum DeskBookArt {
+    private static var cache: [String: PixelKit.Layer] = [:]
+
+    static func art(for book: BookProject, note: String?) -> PixelKit.Layer {
+        let key = "\(book.id.uuidString)|\(note ?? "")|\(book.title)"
+        if let cached = cache[key] { return cached }
+        let ns = NSColor(CoverColorCache.color(for: book)).usingColorSpace(.sRGB) ?? .brown
+        let bytes = book.id.uuid
+        let length = 60 + Int(bytes.2) % 9                   // real books differ a little
+        let hours = book.chapters.compactMap(\.audioDurationSeconds).reduce(0, +) / 3600
+        let thickness = min(13, 10 + Int(hours / 4))         // long listens are thicker
+        let art = PixelKit.deskBook(title: book.title, rgb: (Double(ns.redComponent), Double(ns.greenComponent), Double(ns.blueComponent)),
+                                    note: note, length: length, thickness: thickness)
+        if cache.count > 200 { cache.removeAll() }
+        cache[key] = art
+        return art
     }
 }

@@ -1,56 +1,82 @@
 import AppKit
 import SwiftUI
 
-/// The librarian's desk as a picture banner above the case (v5.1): the cat
-/// with her glasses on a cushion, the window light, the reading lamp, and
-/// the books that wait to be shelved lying on the desk to her left.
+/// The librarian's desk as a pixel-art banner above the case (v5.2, drawn
+/// from code — `PixelKit.libraryRoom()` and `PixelKit.catSprite`): the cat
+/// with her round glasses on a cushion, the window light, the reading lamp,
+/// and the books that wait to be shelved lying on the desk to her left.
 ///
-/// Art: `scripts/make_desk_banner.py` cuts the band out of the full
-/// picture. Coordinates below are pixels of `desk_banner.jpg`, measured
-/// from the top left.
+/// Coordinates are pixels of the art: a 320×104 band of the 320×180 room
+/// (rows 44…147), measured from the top left.
 enum DeskBannerArt {
-    static let size = CGSize(width: 2000, height: 640)
+    static let size = CGSize(width: 320, height: 104)
+    /// The band's first row in the room.
+    static let top = 44
     static var aspect: CGFloat { size.width / size.height }
-    /// `desk_banner_tile.jpg`: the bookcase at the left edge; repeated to
-    /// the left when the banner is wider than the picture.
-    static let tileWidth: CGFloat = 307
-    /// Where `desk_eyes_closed.png` covers the open eyes.
-    static let eyes = CGRect(x: 1100, y: 128, width: 175, height: 62)
+    /// The bookcase at the left edge; repeated to the left when the banner
+    /// is wider than the art.
+    static let tileWidth: CGFloat = 68
+    /// The cat sprite's frame.
+    static let cat = CGRect(x: CGFloat(PixelKit.catOrigin.x), y: CGFloat(PixelKit.catOrigin.y - top),
+                            width: CGFloat(26 * PixelKit.Kitty.scale), height: CGFloat(29 * PixelKit.Kitty.scale + 1))
     /// Just above the cat's head (the z's and the heart rise from here).
-    static let head = CGPoint(x: 1235, y: 40)
-    /// The cat's face and body, for the pointer and the tooltip.
-    static let cat = CGRect(x: 1040, y: 20, width: 560, height: 360)
+    static let head = CGPoint(x: cat.minX + 33, y: cat.minY + 4)
     /// The window light where dust drifts.
-    static let window = CGRect(x: 900, y: 10, width: 330, height: 300)
+    static let window = CGRect(x: 152, y: 0, width: 58, height: 52)
     /// Desk surface: books rest at this fraction of the height and stop
-    /// before the cushion (fraction of the picture width).
-    static let deskRest: CGFloat = 0.9
-    static let deskEnd: CGFloat = 0.44
+    /// before the cushion (fraction of the art width).
+    static let deskRest: CGFloat = 0.96
+    static let deskEnd: CGFloat = 0.46
+
+    /// The band of the room, drawn once per pixel detail (high: twice the
+    /// pixels for the same frame).
+    @MainActor static var roomImage: CGImage? { roomImage(for: .low) }
+    @MainActor static var tileImage: CGImage? { tileImage(for: .low) }
+
+    @MainActor private static var rooms: [PixelDetail: CGImage] = [:]
+    @MainActor static func roomImage(for detail: PixelDetail) -> CGImage? {
+        if let image = rooms[detail] { return image }
+        let room = PixelKit.libraryRoom(detail: detail)
+        let k = room.w / PixelKit.W
+        let band = PixelKit.Layer(Int(size.width) * k, Int(size.height) * k)
+        for y in 0..<band.h { for x in 0..<band.w { band[x, y] = room[x, y + top * k] } }
+        let image = PixelKit.cgImage(band, scale: 1)
+        rooms[detail] = image
+        return image
+    }
+
+    @MainActor static func tileImage(for detail: PixelDetail) -> CGImage? {
+        guard let room = roomImage(for: detail) else { return nil }
+        let k = CGFloat(room.width) / size.width
+        return room.cropping(to: CGRect(x: 0, y: 0, width: tileWidth * k, height: size.height * k))
+    }
 }
 
 /// Banner geometry for one width; pure so tests can check it.
 struct DeskBannerLayout: Equatable {
-    static let minHeight: CGFloat = 170
-    static let maxHeight: CGFloat = 250
-    /// Width one pile of books takes on the desk, note included.
-    static let pileWidth: CGFloat = 236
-    static let pileSize = 5
+    /// Art pixels are shown 1.5 or 2 points big (3 or 4 device pixels on
+    /// Retina) so the pixels stay crisp.
+    static let scales: [CGFloat] = [1.5, 2]
+    /// Width one pile of books takes on the desk, note included (art pixels).
+    static let pileArtWidth: CGFloat = 132
+    /// Fewer, bigger books: three to a pile.
+    static let pileSize = 3
 
     let width: CGFloat
     let height: CGFloat
-    /// The picture's scale and left edge (negative when it is cut off on
+    /// The art's scale and left edge (negative when it is cut off on
     /// narrow windows: the cat at the right always stays in view).
     let scale: CGFloat
     let artX: CGFloat
 
     init(width: CGFloat) {
         self.width = max(1, width)
-        height = min(Self.maxHeight, max(Self.minHeight, self.width / DeskBannerArt.aspect))
-        scale = height / DeskBannerArt.size.height
+        scale = self.width >= DeskBannerArt.size.width * Self.scales[1] ? Self.scales[1] : Self.scales[0]
+        height = DeskBannerArt.size.height * scale
         artX = self.width - DeskBannerArt.size.width * scale
     }
 
-    /// A point of the picture in banner coordinates (top left origin).
+    /// A point of the art in banner coordinates (top left origin).
     func point(_ art: CGPoint) -> CGPoint { CGPoint(x: artX + art.x * scale, y: art.y * scale) }
     func rect(_ art: CGRect) -> CGRect {
         CGRect(origin: point(art.origin), size: CGSize(width: art.width * scale, height: art.height * scale))
@@ -59,7 +85,8 @@ struct DeskBannerLayout: Equatable {
     /// Free desk to the left of the cushion.
     var deskWidth: CGFloat { max(0, artX + DeskBannerArt.size.width * DeskBannerArt.deskEnd * scale) }
     var deskRestY: CGFloat { height * DeskBannerArt.deskRest }
-    var pilesFit: Int { max(1, Int((deskWidth - 16) / Self.pileWidth)) }
+    var pileWidth: CGFloat { Self.pileArtWidth * scale }
+    var pilesFit: Int { max(1, Int((deskWidth - 8 * scale) / pileWidth)) }
     /// How many of `count` waiting books lie on the desk (the rest is
     /// counted on a slip).
     func visibleBooks(of count: Int) -> Int { min(count, pilesFit * Self.pileSize) }
@@ -67,9 +94,10 @@ struct DeskBannerLayout: Equatable {
 
 // MARK: - Animated backdrop
 
-/// The picture plus its few moving parts, all Core Animation at the
-/// scene's one paced rate: dust in the window light, the cat's blink
-/// (books wait) or sleep with rising z's (desk empty), and a heart when a
+/// The art plus its moving parts, all Core Animation at the scenes' one
+/// paced rate (no per-frame app work): the cat breathes, blinks, looks at
+/// the books, flicks an ear and swishes her tail (sleeps with rising z's
+/// when nothing waits); dust drifts in the window light; a heart when a
 /// book gets shelved or she is petted. Still when `animated` is off
 /// (battery saver, hidden window, reduced motion).
 struct DeskBannerBackdrop: NSViewRepresentable {
@@ -79,37 +107,80 @@ struct DeskBannerBackdrop: NSViewRepresentable {
     /// Changes → one heart.
     let cheer: Int
     let animated: Bool
+    /// Settings → Appearance → Pixel-Detail.
+    var detail: PixelDetail = .low
 
     func makeNSView(context: Context) -> DeskBannerBackdropView { DeskBannerBackdropView() }
 
     func updateNSView(_ view: DeskBannerBackdropView, context: Context) {
-        view.update(mood: mood, cheer: cheer, animated: animated)
+        view.update(mood: mood, cheer: cheer, animated: animated, detail: detail)
     }
+}
+
+/// The cat's poses, drawn once from code.
+@MainActor
+enum DeskCatPoses {
+    enum Pose: Int, CaseIterable { case open, breathe, half, closed, look, ear, tailRight, tailLeft }
+
+    static var images: [Pose: CGImage] { images(for: .low) }
+
+    private static var cache: [PixelDetail: [Pose: CGImage]] = [:]
+    static func images(for detail: PixelDetail) -> [Pose: CGImage] {
+        if let done = cache[detail] { return done }
+        var out: [Pose: CGImage] = [:]
+        for pose in Pose.allCases {
+            var p = PixelKit.CatPose()
+            switch pose {
+            case .open: break
+            case .breathe: p.breath = 1
+            case .half: p.eyes = 0.45
+            case .closed: p.eyes = 0
+            case .look: p.look = -1
+            case .ear: p.earTwitch = 1
+            case .tailRight: p.tail = 1
+            case .tailLeft: p.tail = -1
+            }
+            out[pose] = PixelKit.cgImage(PixelKit.catSprite(p, detail: detail), scale: 1)
+        }
+        cache[detail] = out
+        return out
+    }
+
+    /// A 12-second routine for a watching cat, as (time, pose) steps.
+    static let watching: [(Double, Pose)] = [
+        (0, .open), (1.5, .breathe), (3.0, .half), (3.08, .closed), (3.2, .half), (3.28, .open),
+        (4.5, .breathe), (5.4, .look), (6.0, .breathe), (6.9, .look), (7.6, .open), (8.4, .ear), (8.7, .open),
+        (9.0, .breathe), (9.6, .tailRight), (10.0, .tailLeft), (10.4, .tailRight), (10.8, .open),
+        (11.2, .half), (11.3, .closed), (11.42, .half), (11.5, .open),
+    ]
+    /// Sleeping: eyes shut, slow breaths.
+    static let sleeping: [(Double, Pose)] = [(0, .closed), (2, .closed)]
 }
 
 final class DeskBannerBackdropView: NSView {
     private let art = CALayer()
     private var tiles: [CALayer] = []
-    private let eyes = CALayer()
+    private let cat = CALayer()
     private var dust: [CALayer] = []
     private var zees: [CATextLayer] = []
     private let heart = CATextLayer()
     private var state: (mood: DeskBannerBackdrop.Mood, animated: Bool)?
     private var lastCheer: Int?
     private var builtSize: CGSize = .zero
+    private var detail: PixelDetail = .low
+    private var poses: [DeskCatPoses.Pose: CGImage] { DeskCatPoses.images(for: detail) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.masksToBounds = true
-        art.contents = PixelSceneSupport.image("desk_banner", ext: "jpg")
-        art.contentsGravity = .resize
-        art.minificationFilter = .trilinear
-        layer?.addSublayer(art)
-        eyes.contents = PixelSceneSupport.image("desk_eyes_closed")
-        eyes.contentsGravity = .resize
-        eyes.minificationFilter = .trilinear
-        layer?.addSublayer(eyes)
+        for l in [art, cat] {
+            l.contentsGravity = .resize
+            l.magnificationFilter = .nearest
+            layer?.addSublayer(l)
+        }
+        art.contents = DeskBannerArt.roomImage
+        cat.contents = DeskCatPoses.images[.open]
         for index in 0..<10 {
             let mote = CALayer()
             mote.backgroundColor = NSColor(red: 1, green: 0.95, blue: 0.78, alpha: 1).cgColor
@@ -163,8 +234,14 @@ final class DeskBannerBackdropView: NSView {
         for text in zees + [heart] { text.contentsScale = scale }
     }
 
-    func update(mood: DeskBannerBackdrop.Mood, cheer: Int, animated: Bool) {
+    func update(mood: DeskBannerBackdrop.Mood, cheer: Int, animated: Bool, detail: PixelDetail? = nil) {
         defer { lastCheer = cheer }
+        if let detail, detail != self.detail {
+            self.detail = detail
+            art.contents = DeskBannerArt.roomImage(for: detail)
+            for tile in tiles { tile.contents = DeskBannerArt.tileImage(for: detail) }
+            state = nil
+        }
         let cheered = lastCheer.map { $0 != cheer } ?? false
         if let state, state.mood == mood, state.animated == animated {
             if cheered, animated { popHeart() }
@@ -176,46 +253,44 @@ final class DeskBannerBackdropView: NSView {
         if cheered, animated { popHeart() }
     }
 
-    // Layer space has its origin at the bottom left; the art is measured
-    // from the top left.
-    private func place(_ layout: DeskBannerLayout, _ art: CGPoint) -> CGPoint {
-        let p = layout.point(art)
-        return CGPoint(x: p.x, y: layout.height - p.y)
-    }
-
     private func rebuild(mood: DeskBannerBackdrop.Mood, animated: Bool) {
-        // The picture fills the height; `layout` follows the real bounds
-        // so a banner taller than its preferred size still lines up.
-        let layout = DeskBannerLayout(width: bounds.width, height: bounds.height)
+        // The art fills the height; `layout` follows the real bounds so a
+        // banner taller than its preferred size still lines up.
+        let s = bounds.height / DeskBannerArt.size.height
+        let artX = bounds.width - DeskBannerArt.size.width * s
+        let height = bounds.height
+        // Layer space has its origin at the bottom left; the art is
+        // measured from the top left.
+        func frame(_ r: CGRect) -> CGRect { CGRect(x: artX + r.minX * s, y: height - r.maxY * s, width: r.width * s, height: r.height * s) }
+        func point(_ p: CGPoint) -> CGPoint { CGPoint(x: artX + p.x * s, y: height - p.y * s) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        art.frame = CGRect(x: layout.artX, y: 0, width: DeskBannerArt.size.width * layout.scale, height: layout.height)
+        art.frame = CGRect(x: artX, y: 0, width: DeskBannerArt.size.width * s, height: height)
         // Widen with repeated bookcases on the left.
-        let tileWidth = DeskBannerArt.tileWidth * layout.scale
-        let needed = layout.artX > 0 ? Int((layout.artX / tileWidth).rounded(.up)) : 0
+        let tileWidth = DeskBannerArt.tileWidth * s
+        let needed = artX > 0 ? Int((artX / tileWidth).rounded(.up)) : 0
         while tiles.count < needed {
             let tile = CALayer()
-            tile.contents = PixelSceneSupport.image("desk_banner_tile", ext: "jpg")
+            tile.contents = DeskBannerArt.tileImage(for: detail)
             tile.contentsGravity = .resize
-            tile.minificationFilter = .trilinear
+            tile.magnificationFilter = .nearest
             layer?.insertSublayer(tile, below: art)
             tiles.append(tile)
         }
         for (index, tile) in tiles.enumerated() {
             tile.isHidden = index >= needed
-            tile.frame = CGRect(x: layout.artX - tileWidth * CGFloat(index + 1), y: 0, width: tileWidth, height: layout.height)
+            tile.frame = CGRect(x: artX - tileWidth * CGFloat(index + 1), y: 0, width: tileWidth, height: height)
         }
 
-        let eyeRect = layout.rect(DeskBannerArt.eyes)
-        eyes.frame = CGRect(x: eyeRect.minX, y: layout.height - eyeRect.maxY, width: eyeRect.width, height: eyeRect.height)
-        eyes.removeAllAnimations()
-        eyes.opacity = mood == .sleeping ? 1 : 0
+        cat.frame = frame(DeskBannerArt.cat)
+        cat.removeAllAnimations()
+        cat.contents = poses[mood == .sleeping ? .closed : .open]
 
         // Rising z's while she sleeps.
-        let head = place(layout, DeskBannerArt.head)
-        let zSize = max(12, 22 * layout.scale * 2.2)
+        let head = point(DeskBannerArt.head)
+        let zSize = max(12, 9 * s)
         for (index, z) in zees.enumerated() {
             z.removeAllAnimations()
             z.fontSize = zSize * (0.7 + 0.2 * CGFloat(index))
@@ -229,8 +304,8 @@ final class DeskBannerBackdropView: NSView {
         heart.removeAllAnimations()
         heart.opacity = 0
 
-        let moteSize = max(2, 5 * layout.scale)
-        let light = layout.rect(DeskBannerArt.window)
+        let moteSize = max(2, 2 * s) // one coarse pixel
+        let light = DeskBannerArt.window
         for mote in dust {
             mote.removeAllAnimations()
             mote.bounds = CGRect(x: 0, y: 0, width: moteSize, height: moteSize)
@@ -250,40 +325,28 @@ final class DeskBannerBackdropView: NSView {
             for (index, z) in zees.enumerated() {
                 z.add(zAnimation(from: CGPoint(x: head.x + 8, y: head.y), lift: zSize * 2.4, offset: Double(index) * 1.4), forKey: "rise")
             }
-        } else {
-            eyes.add(blink(), forKey: "blink")
         }
+        cat.add(routine(mood == .sleeping ? DeskCatPoses.sleeping : DeskCatPoses.watching, period: mood == .sleeping ? 4 : 12), forKey: "routine")
         // Dust drifts slowly down and to the right through the light.
-        let height = layout.height
         for (index, mote) in dust.enumerated() {
             let track = PixelSceneSupport.particleTrack(
                 seed: 4100 + index, cycles: 6, life: 5...9, gap: 0.5...3, peak: 0.75,
                 start: { random in
-                    CGPoint(x: light.minX + light.width * random.range(0, 0.8),
-                            y: height - (light.minY + light.height * random.range(0, 0.6)))
+                    point(CGPoint(x: light.minX + light.width * random.range(0, 0.8), y: light.minY + light.height * random.range(0, 0.6)))
                 },
                 travel: { random in
-                    CGVector(dx: light.width * random.range(0.1, 0.35), dy: -light.height * random.range(0.15, 0.4))
+                    CGVector(dx: light.width * s * random.range(0.1, 0.35), dy: -light.height * s * random.range(0.15, 0.4))
                 })
             PixelSceneSupport.pace(track)
             mote.add(track, forKey: "drift")
         }
     }
 
-    /// Open eyes with a blink every few seconds, now and then a double one.
-    private func blink() -> CAKeyframeAnimation {
-        let animation = CAKeyframeAnimation(keyPath: "opacity")
-        let closed = 0.16, period = 11.0
-        let blinks = [3.2, 7.9, 7.9 + closed + 0.22]
-        var times: [Double] = [0], values: [Float] = [0]
-        for start in blinks {
-            times += [start, start + closed]
-            values += [1, 0]
-        }
-        times.append(period)
-        values.append(0)
-        animation.values = values
-        animation.keyTimes = times.map { NSNumber(value: $0 / period) }
+    /// The cat's poses as discrete frames on her layer's contents.
+    private func routine(_ steps: [(Double, DeskCatPoses.Pose)], period: Double) -> CAKeyframeAnimation {
+        let animation = CAKeyframeAnimation(keyPath: "contents")
+        animation.values = (steps.map(\.1) + [steps[0].1]).compactMap { poses[$0] }
+        animation.keyTimes = (steps.map(\.0) + [period]).map { NSNumber(value: $0 / period) }
         animation.calculationMode = .discrete
         animation.duration = period
         animation.repeatCount = .infinity
@@ -327,24 +390,14 @@ final class DeskBannerBackdropView: NSView {
         group.duration = 1.3
         PixelSceneSupport.pace(group)
         heart.add(group, forKey: "pop")
-        // A glad blink with it; a sleeping cat opens her eyes for a moment.
+        // A happy squint with it; a sleeping cat opens her eyes for a moment.
         let sleeping = state?.mood == .sleeping
-        let wink = CAKeyframeAnimation(keyPath: "opacity")
-        wink.values = sleeping ? [0, 1] : [1, 0]
-        wink.keyTimes = [0, 1]
+        let wink = CAKeyframeAnimation(keyPath: "contents")
+        wink.values = [poses[sleeping ? .open : .closed], poses[sleeping ? .open : .half]].compactMap { $0 }
+        wink.keyTimes = [0, 0.7]
         wink.calculationMode = .discrete
-        wink.duration = sleeping ? 1.2 : 0.35
+        wink.duration = sleeping ? 1.2 : 0.5
         PixelSceneSupport.pace(wink)
-        eyes.add(wink, forKey: "wink")
-    }
-}
-
-extension DeskBannerLayout {
-    /// Layout for a banner whose height was settled elsewhere.
-    init(width: CGFloat, height: CGFloat) {
-        self.width = max(1, width)
-        self.height = max(1, height)
-        scale = self.height / DeskBannerArt.size.height
-        artX = self.width - DeskBannerArt.size.width * scale
+        cat.add(wink, forKey: "wink")
     }
 }

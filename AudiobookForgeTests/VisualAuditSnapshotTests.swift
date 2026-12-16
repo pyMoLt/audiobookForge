@@ -17,6 +17,7 @@ final class VisualAuditSnapshotTests: XCTestCase {
         _ view: V,
         size: CGSize,
         appearance: NSAppearance.Name = .aqua,
+        settle: TimeInterval = 0.1,
         to filename: String
     ) throws {
         let window = NSWindow(
@@ -34,7 +35,7 @@ final class VisualAuditSnapshotTests: XCTestCase {
         hostingView.layoutSubtreeIfNeeded()
 
         // Wait a tick for SwiftUI layout
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: settle))
 
         guard let bitmapRep = hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds) else {
             XCTFail("Could not create bitmap rep for \(filename)")
@@ -482,6 +483,23 @@ final class VisualAuditSnapshotTests: XCTestCase {
     }
 
     func testRenderReadmeEnglishScreenshots() throws {
+        // The shelf stores and player toggles are app-wide (UserDefaults.standard
+        // of the test host = the app's own domain): back them up and put them
+        // back, so rendering the demo library never changes the user's desk,
+        // walls or player layout.
+        let isolatedKeys = ["shelf.desk.v1", "shelf.walls.v1", "player.showChapters", "player.showText", "library.shelfCollapsed", "listening.daily"]
+        let saved = isolatedKeys.map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        defer {
+            for (key, value) in saved {
+                if let value { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+            }
+        }
+        // No real listening time in the demo header.
+        UserDefaults.standard.removeObject(forKey: "listening.daily")
+        // The demo shows the plain bookcase ("All"), not the user's walls.
+        for wall in ShelfWallStore.shared.walls { ShelfWallStore.shared.remove(wall.id) }
+        ShelfWallStore.shared.select(nil)
+
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         let libraryStore = LibraryStore(fileURL: tempDir.appendingPathComponent("library.json"))
@@ -558,27 +576,34 @@ final class VisualAuditSnapshotTests: XCTestCase {
         timeMachine.topicOverride = "literature"
         timeMachine.packagedAudio = PackagedAudioInfo(url: sampleAudioURL, bookmarkData: bookmark, sizeBytes: 48_200_000, verifiedAt: Date())
 
-        var christmasCarol = BookProject(
-            id: UUID(),
-            title: "A Christmas Carol",
-            author: "Charles Dickens",
-            sourceType: .epub,
-            sourceURL: URL(fileURLWithPath: "/tmp/A_Christmas_Carol.epub"),
-            chapters: [
-                Chapter(id: UUID(), title: "Stave I: Marley's Ghost", rawText: "Marley was dead: to begin with.", cleanedText: "Marley was dead: to begin with.", order: 0, audioStatus: .ready, audioDurationSeconds: 2100),
-                Chapter(id: UUID(), title: "Stave II: The First of the Three Spirits", rawText: "When Scrooge awoke, it was so dark...", cleanedText: "When Scrooge awoke, it was so dark...", order: 1, audioStatus: .ready, audioDurationSeconds: 2340)
-            ],
-            mode: .transcription,
-            outputFormat: .m4b,
-            voice: "en/george",
-            speechSpeed: 1.0
-        )
-        christmasCarol.engineID = .pocketTTS
-        christmasCarol.status = .completed
-        christmasCarol.detectedLanguageCode = "en"
-        christmasCarol.topic = "literature"
-        christmasCarol.topicOverride = "literature"
-        christmasCarol.packagedAudio = PackagedAudioInfo(url: sampleAudioURL, bookmarkData: bookmark, sizeBytes: 64_100_000, verifiedAt: Date())
+        /// A finished public-domain book for the shelf (README demo library, v5.2).
+        func classic(_ title: String, _ author: String, topic: String, engine: TTSEngineID, hours: Double, chapters: [String]) -> BookProject {
+            var book = BookProject(
+                id: UUID(), title: title, author: author, sourceType: .epub,
+                sourceURL: URL(fileURLWithPath: "/tmp/\(title.replacingOccurrences(of: " ", with: "_")).epub"),
+                chapters: chapters.enumerated().map { index, name in
+                    Chapter(id: UUID(), title: name, rawText: name, cleanedText: name, order: index, audioStatus: .ready,
+                            audioDurationSeconds: hours * 3600 / Double(chapters.count))
+                },
+                mode: .transcription, outputFormat: .m4b, voice: "en/Freya", speechSpeed: 1.0)
+            book.engineID = engine
+            book.status = .completed
+            book.detectedLanguageCode = "en"
+            book.topic = topic
+            book.topicOverride = topic
+            book.packagedAudio = PackagedAudioInfo(url: sampleAudioURL, bookmarkData: bookmark, sizeBytes: Int64(hours * 28_000_000), verifiedAt: Date())
+            return book
+        }
+        let frankenstein = classic("Frankenstein", "Mary Shelley", topic: "literature", engine: .phonon, hours: 8.6,
+                                   chapters: ["Letter I", "Chapter 1", "Chapter 2", "Chapter 3"])
+        let pride = classic("Pride and Prejudice", "Jane Austen", topic: "literature", engine: .pocketTTS, hours: 11.4,
+                            chapters: ["Chapter 1", "Chapter 2", "Chapter 3"])
+        let alice = classic("Alice's Adventures in Wonderland", "Lewis Carroll", topic: "literature", engine: .supertonic3, hours: 2.6,
+                            chapters: ["Down the Rabbit-Hole", "The Pool of Tears", "A Caucus-Race"])
+        let origin = classic("On the Origin of Species", "Charles Darwin", topic: "science", engine: .kokoro, hours: 17.3,
+                             chapters: ["Variation under Domestication", "Variation under Nature", "Struggle for Existence"])
+        let anatomy = classic("Gray's Anatomy", "Henry Gray", topic: "medicine", engine: .phonon, hours: 21.5,
+                              chapters: ["Osteology", "The Articulations", "The Muscles and Fasciae"])
 
         let dsCh1 = Chapter(
             id: UUID(),
@@ -660,10 +685,14 @@ final class VisualAuditSnapshotTests: XCTestCase {
         attentionPaper.status = .completed
         attentionPaper.packagedAudio = PackagedAudioInfo(url: sampleAudioURL, bookmarkData: bookmark, sizeBytes: 18_400_000, verifiedAt: Date())
 
-        libraryStore.upsert(timeMachine)
-        libraryStore.upsert(christmasCarol)
-        libraryStore.upsert(dataSystems)
-        libraryStore.upsert(attentionPaper)
+        for book in [timeMachine, frankenstein, pride, alice, origin, anatomy, dataSystems, attentionPaper] { libraryStore.upsert(book) }
+        // Two new arrivals wait on the sorting desk; the rest stands on the shelf.
+        let desk = ShelfDeskStore.shared
+        desk.sync(bookIDs: libraryStore.books.map(\.id))
+        for book in libraryStore.books where ![anatomy.id, origin.id].contains(book.id) {
+            if desk.isWaiting(book.id) { _ = desk.shelve(book.id) }
+        }
+        for id in [anatomy.id, origin.id] where !desk.isWaiting(id) { desk.putBack(id) }
 
         let windowSize = CGSize(width: 1280, height: 820)
 
@@ -671,7 +700,7 @@ final class VisualAuditSnapshotTests: XCTestCase {
             ZStack {
                 FlowBackground()
                 if let ambientScene {
-                    PixelSceneView(scene: ambientScene, intensity: 0.65, animated: false, contentOffsetX: 0, lastFlash: nil)
+                    PixelSceneView(scene: ambientScene, intensity: 0.65, animated: false, contentOffsetX: 140, lastFlash: nil)
                         .ignoresSafeArea()
                 }
                 HStack(spacing: 0) {
@@ -696,7 +725,7 @@ final class VisualAuditSnapshotTests: XCTestCase {
         let overviewView = studioFrame(selection: .home) {
             LibraryHomeView(selection: .constant(.home), importingFiles: [], onImport: { _ in })
         }
-        try render(overviewView, size: windowSize, appearance: .darkAqua, to: "overview.jpg")
+        try render(overviewView, size: windowSize, appearance: .darkAqua, settle: 1.2, to: "overview.jpg")
 
         // 2. voices.jpg — Voice Gallery & TTS Engines in English
         let voicesView = studioFrame(selection: .settings(.voices)) {
@@ -707,32 +736,42 @@ final class VisualAuditSnapshotTests: XCTestCase {
                 .padding(.bottom, 14)
                 .padding(.top, 4)
         }
-        try render(voicesView, size: windowSize, appearance: .darkAqua, to: "voices.jpg")
+        try render(voicesView, size: windowSize, appearance: .darkAqua, settle: 1.2, to: "voices.jpg")
 
         // 3. pipeline.jpg — Chapter Review & AI Summarization / Conversion Pipeline
         let pipelineView = studioFrame(selection: .book(dataSystems.id)) {
             ReviewView(bookID: dataSystems.id)
         }
-        try render(pipelineView, size: windowSize, appearance: .darkAqua, to: "pipeline.jpg")
+        try render(pipelineView, size: windowSize, appearance: .darkAqua, settle: 1.2, to: "pipeline.jpg")
 
-        // 4. player.jpg — Now Playing with Fireplace Ambient Soundscape
-        UserDefaults.standard.set(true, forKey: "player.showChapters")
-        UserDefaults.standard.set(false, forKey: "player.showText")
-        var tmAmbient = timeMachine
-        tmAmbient.ambientSound = "fire"
-        tmAmbient.ambientVolumePercent = 30
-        libraryStore.upsert(tmAmbient)
-        playback.ambient.select(.fire, bookIsPlaying: false)
-        let playerView = studioFrame(selection: .book(tmAmbient.id), ambientScene: .fire) {
-            PlayerView(bookID: tmAmbient.id)
+        // 4b. desk.jpg — the sorting desk with the librarian cat and waiting books
+        struct DeskHost: View {
+            let books: [BookProject]
+            @Namespace private var namespace
+            var body: some View {
+                ShelfDeskView(books: books, targets: [], namespace: namespace,
+                              suggestion: { book in
+                                  book.topic == "medicine" ? ShelfTarget(id: "topic.medicine", title: "Medicine & Health", systemImage: "cross.case")
+                                      : book.topic == "science" ? ShelfTarget(id: "topic.science", title: "Science", systemImage: "atom")
+                                      : ShelfTarget(id: "topic.literature", title: "Literature", systemImage: "books.vertical")
+                              },
+                              onOpen: { _ in })
+                    .padding(16)
+            }
         }
-        try render(playerView, size: windowSize, appearance: .darkAqua, to: "player.jpg")
+        let deskView = DeskHost(books: [anatomy, origin, frankenstein, alice, pride])
+            .environment(libraryStore).environment(settingsStore).environment(pipelineController)
+            .environment(playback).environment(fun)
+            .environment(\.locale, Locale(identifier: "en"))
+            .frame(width: 1000, height: 260)
+            .background(Color(red: 0.11, green: 0.09, blue: 0.13))
+        try render(deskView, size: CGSize(width: 1000, height: 260), appearance: .darkAqua, settle: 1.2, to: "desk.jpg")
 
         // 5. settings.jpg — Appearance & Flow Design Settings in English
         let settingsView = studioFrame(selection: .settings(.appearance)) {
             SettingsView(pane: .appearance)
         }
-        try render(settingsView, size: windowSize, appearance: .darkAqua, to: "settings.jpg")
+        try render(settingsView, size: windowSize, appearance: .darkAqua, settle: 1.2, to: "settings.jpg")
     }
 
     /// v5.1 desk banner with waiting books (piles left of the cat, notes,

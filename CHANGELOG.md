@@ -2,6 +2,21 @@
 
 All notable changes to **AudiobookForge** are documented in this file.
 
+## [5.2.0] - 2026-12-16
+
+### Changed
+- **Every ambient scene is now drawn from code** (no image assets): fireplace room, rain park, storm farm, forest stream, river valley, night ocean, neon city and train compartment — coarse pixel art with live motion (only while the scene plays, ~0.1–0.4 ms per frame at 15 Hz).
+- **Rare events** in every scene, at random every 5–10 minutes: a mouse and a collapsing log by the fire, a duck family and a red umbrella in the rain, a lightning strike and a lit barn in the storm, a deer and a squirrel in the forest, a hot-air balloon, a leaping fish and a flock of birds over the river, a ship, a whale and a shooting star at sea, an airship, a flying car and a power flicker in the city, a tunnel and an oncoming train on the journey.
+- **Library desk banner** redrawn from code: a cute pixel cat with round librarian glasses who breathes, blinks, looks at the books, flicks an ear and swishes her tail; waiting books are pixel-art books with their titles on the spine and the suggestion as a slip tucked in, plus a "+N" slip. The banner only appears while books wait.
+- With the sidebar open, the scene shifts so its subject stays centred behind the book; the fireplace room is darker and cosier.
+- README rewritten for 5.2: the librarian cat, the code-drawn scenes, the sorting desk and fresh screenshots of a public-domain demo library.
+
+### Fixed
+- The README screenshot test no longer touches the app's own desk, wall, player and listening-time settings.
+
+### Removed
+- The generated background pictures of the ambient scenes and the photo-style desk banner.
+
 ## [5.1.0] - 2026-12-16
 
 ### Added

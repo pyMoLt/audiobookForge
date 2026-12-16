@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Turn PDFs and EPUBs into chaptered M4B audiobooks on your Mac.</strong><br>
-  Local neural TTS · voice cloning · AI summaries &amp; figure descriptions · ambient soundscapes
+  Local neural TTS · voice cloning · AI summaries &amp; figure descriptions · pixel-art ambient scenes
 </p>
 
 <p align="center">
@@ -18,10 +18,15 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/overview.jpg" width="860" alt="AudiobookForge main window">
+  <img src=".github/assets/overview.jpg" width="860" alt="AudiobookForge library with the pixel bookcase and the sorting desk">
 </p>
 
 Drop a PDF or EPUB into AudiobookForge, review the detected chapters, pick a voice and press Start: AudiobookForge produces a chaptered M4B or MP3 audiobook right on your Mac. Document parsing, speech synthesis, voice cloning, loudness normalization and the built-in ambient player all run locally on Apple Silicon. There is no cloud account, no subscription and no telemetry.
+
+<p align="center">
+  <img src=".github/assets/librarian-cat.gif" width="640" alt="The librarian cat with her round glasses at the library desk, pixel art drawn entirely from code">
+  <br><sub>Meet the librarian: she keeps watch at the sorting desk while new books wait to be shelved. Every pixel of her, her desk and every ambient scene is drawn by code — no image assets.</sub>
+</p>
 
 ## Features
 
@@ -44,12 +49,22 @@ Drop a PDF or EPUB into AudiobookForge, review the detected chapters, pick a voi
 
 **Your library as a pixel bookcase**
 - Books stand on a pixel-art bookcase grouped by topic, folder or author; split it into **walls** you switch with tabs, and let compartments grow with their books.
-- New books wait on the **sorting desk** — a picture banner with the library cat, who sleeps while it is empty — until you shelve them by drag and drop or right-click — or switch on automatic shelving.
+- New books wait on the **sorting desk**, a little pixel-art game above the case: the librarian cat breathes, blinks, glances at the waiting books, flicks an ear and swishes her tail. Each book lies there with its title on the spine and a note suggesting its compartment; shelve it by drag and drop or right-click, take all suggestions at once — or switch on automatic shelving. Click the cat to pet her.
 - Decorate with 20 pixel objects (lamps, ladder, globe, microscope, fairy lights …), placed freely in a compartment or on top of the bookcase.
 
-**Built-in player & ambient soundscapes**
+<p align="center">
+  <img src=".github/assets/desk.jpg" width="760" alt="The sorting desk: new books lie in pixel-art piles with suggestion slips while the librarian cat keeps watch">
+</p>
+
+**Built-in player & ambient scenes**
 - Listen inside the app with chapter navigation, playback speed control, sleep timer and automatic position memory.
-- Layer procedural pixel-art scenes and **CC0 ambient soundscapes** (fireplace, rain, thunderstorm, ocean waves, stream, night forest, cyberpunk city, night train) underneath your book, with randomized stereo one-shot events.
+- Eight **pixel-art scenes drawn entirely from code** — a fireplace room with a sleeping dog and snow at the window, rain park, storm farm, forest stream, river valley, moonlit sea, neon city and a sleeping-car compartment at sunset — with **CC0 ambient soundscapes** and randomized stereo one-shot events underneath your book.
+- Everything moves live while the scene plays (flames, the dog's wagging tail, rain, waves, traffic, the landscape past the train window while the carriage knocks over the points) and stands still when you pause, run on battery saver or switch to another app. Every few minutes something rare happens: a mouse scurries past the fire, a duck family crosses the pond, a whale surfaces, an airship drifts over the city, the train crosses a steel bridge …
+- **Pixel detail** in Settings → Appearance: *Low* (default) keeps the chunky pixels, *High* draws the scenes, the librarian and the shelf cat at twice the resolution with wood grain, stone and fabric texture. A small **Without animation** switch in the ambience panel keeps the scene still while the sound plays on.
+
+<p align="center">
+  <img src=".github/assets/scenes.png" width="760" alt="The eight code-drawn ambient scenes">
+</p>
 
 **Made to feel at home**
 - **Flow Design System** with light, dark or system appearance, six accent colors (Violet, Coral, Teal, Amber, Rose, Slate) and scalable typography (XS to XXL).
@@ -60,7 +75,6 @@ Drop a PDF or EPUB into AudiobookForge, review the detected chapters, pick a voi
   <img src=".github/assets/pipeline.jpg" width="420" alt="Chapter review and conversion pipeline">
 </p>
 <p align="center">
-  <img src=".github/assets/player.jpg" width="420" alt="Audiobook player with ambient soundscapes">
   <img src=".github/assets/settings.jpg" width="420" alt="Appearance and AI server settings">
 </p>
 
@@ -88,7 +102,7 @@ Pick the engine that matches your language, speed and voice preferences. Model w
 
 ## Install
 
-1. Download `AudiobookForge-5.0.0-macos-arm64.dmg` (or `.zip`) from [Releases](https://github.com/pyMoLt/audiobookForge/releases/latest), unzip it and move **AudiobookForge.app** to `/Applications`.
+1. Download `AudiobookForge-5.2.0-macos-arm64.dmg` (or `.zip`) from [Releases](https://github.com/pyMoLt/audiobookForge/releases/latest), unzip it and move **AudiobookForge.app** to `/Applications`.
 2. Because the app is **ad-hoc signed** and not notarized with an Apple Developer ID, macOS Gatekeeper blocks the first launch. Either clear the quarantine attribute in Terminal:
    ```bash
    xattr -dr com.apple.quarantine /Applications/AudiobookForge.app
@@ -131,15 +145,18 @@ scripts/build_app.sh
 | `AudiobookForge/Sources/Pipeline/` | PDF/EPUB extraction, chapter outlining, AI summarization, TTS engines, M4B/MP3 packager |
 | `AudiobookForge/Sources/Services/` | `PipelineController`, `LibraryStore`, `AudioPlayerService`, `AmbientEngine`, model managers |
 | `AudiobookForge/Sources/UI/` | Flow Design System, library shelf, chapter review, voice gallery, ambient player, settings |
-| `AudiobookForge/Resources/` | Python bridges (MLX, PyTorch, ONNX), 314 bundled voice samples, CC0 ambient loops, pixel-art scenes, string catalog |
+| `AudiobookForge/Sources/UI/Player/Procedural/` | `PixelKit`: the code that draws every ambient scene, the librarian cat and her desk (palettes, dithering, light, noise, pixel font) |
+| `AudiobookForge/Resources/` | Python bridges (MLX, PyTorch, ONNX), 314 bundled voice samples, CC0 ambient loops, shelf decor sprites, string catalog |
 | `Helpers/` | Precompiled universal-M1 Core ML exporter (`phonon-coreml-export`, xn-ptts 0.9.0) for Phonon Neural Engine models |
 | `AudiobookForgeTests/` | Unit, snapshot and pipeline integration tests |
-| `scripts/` | Build, localization catalog (`l10n_*.json`), scene sprite and ambient asset scripts |
+| `scripts/` | Build, localization catalog (`l10n_*.json`), shelf sprites, ambient audio and the scene lab (`scripts/scene_lab`: renders the code-drawn scenes to PNG/GIF for review) |
 
 ## Versions
 
 | Version | Highlights |
 |---|---|
+| **5.2.0** | Every ambient scene and the library desk drawn from code (no image assets), live motion plus rare random events, pixel detail low/high, the pixel librarian cat with pixel-art desk books |
+| **5.1.0** | Library walls and growing compartments, sorting desk, decor pack, fully offline synthesis, lower energy use |
 | **5.0.0** | Six new engines (Kitten, kikiri, ZONOS3, Ming, VoxCPM2, Reverb), Supertonic on the Neural Engine, cloning engine per voice + voice design, Piper/Kitten/Phonon up to 3× faster, graded energy profiles |
 | **4.4.0** | Calm text normalization, post-synthesis audio quality check, configurable Phonon steps, universal M1–M4 Core ML exporter, expression sliders |
 | **4.0.0** | Gradium Phonon 40m & Kyutai Pocket TTS engines, 236 bundled voice previews, re-voicing for completed books, French/Spanish/Italian UI |

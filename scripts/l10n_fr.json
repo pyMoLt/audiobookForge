@@ -1151,5 +1151,11 @@
  "„System“ folgt der Sprache deines Macs.": "« Système » suit la langue de votre Mac.",
  "+%d weitere": "+%d autres",
  "Die Bibliothekskatze schläft — alles ist einsortiert": "Le chat de la bibliothèque dort — tout est rangé",
- "Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein": "D'autres livres attendent — « Accepter toutes les suggestions » les range"
+ "Mehr Bücher liegen bereit — „Alle Vorschläge übernehmen“ stellt sie ein": "D'autres livres attendent — « Accepter toutes les suggestions » les range",
+ "Ohne Animation": "Sans animation",
+ "Die Szene bleibt ein Standbild, der Klang läuft weiter": "La scène reste une image fixe, le son continue",
+ "Pixel-Detail": "Détail des pixels",
+ "Ambiente-Szenen und Bibliothek: grob gepixelt oder feiner mit mehr Details.": "Scènes d'ambiance et bibliothèque : gros pixels ou plus fin avec plus de détails.",
+ "Niedrig": "Bas",
+ "Hoch": "Élevé"
 }
