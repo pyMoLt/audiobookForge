@@ -81,7 +81,7 @@ struct PiperEngine: TTSEngine {
         return try await PCMBridgeRunner.run(
             executable: environment.pythonExecutableURL,
             arguments: arguments,
-            environment: processEnvironment,
+            environment: NetworkPolicy.offline(processEnvironment),
             segmentsURL: segmentsURL,
             outputURL: outputURL,
             settings: settings,

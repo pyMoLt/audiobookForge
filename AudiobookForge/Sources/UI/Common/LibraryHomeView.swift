@@ -16,6 +16,8 @@ struct LibraryHomeView: View {
     @Environment(PlaybackSession.self) private var playback
     @State private var showFileImporter = false
     @AppStorage("library.sort") private var sort: ShelfSort = .recent
+    /// The bookcase folds away to its title (v5.1).
+    @AppStorage("library.shelfCollapsed") private var shelfCollapsed = false
     @Namespace private var shelfNamespace
     @State private var opening: BookProject?
     /// Folder list, refreshed whenever a folder is added/renamed/deleted.
@@ -107,6 +109,10 @@ struct LibraryHomeView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: FolderStore.didChange)) { _ in
             folders = FolderStore.shared.folders()
+        }
+        // New books land on the sorting desk (v5.1).
+        .onChange(of: books.map(\.id), initial: true) { _, ids in
+            withAnimation(Theme.Motion.flow) { ShelfDeskStore.shared.sync(bookIDs: ids) }
         }
         .scrollEdgeEffectHidden(true, for: .top)
         .scrollIndicators(.never)
@@ -275,32 +281,89 @@ struct LibraryHomeView: View {
         }
     }
 
+    private var desk: ShelfDeskStore { ShelfDeskStore.shared }
+
+    /// The shelf without the books still waiting on the desk.
+    private var shelfCompartments: [ShelfCompartment] {
+        ShelfArrangement.compartments(for: shelf.filter { !desk.isWaiting($0.id) },
+                                      grouping: settingsStore.settings.sidebarGrouping, folders: folders)
+    }
+
+    /// Waiting books, in arrival order.
+    private var deskBooks: [BookProject] {
+        desk.waiting.compactMap { id in books.first { $0.id == id } }
+    }
+
+    /// Every compartment a desk book can go to (also ones not on the shelf
+    /// yet, e.g. a folder that is still empty).
+    private var shelvingTargets: [ShelfTarget] {
+        let grouping = settingsStore.settings.sidebarGrouping
+        var targets = ShelfArrangement.compartments(for: shelf, grouping: grouping, folders: folders)
+            .map { ShelfTarget(id: $0.id, title: $0.title, systemImage: $0.systemImage) }
+        for folder in folders where !targets.contains(where: { $0.id == "folder.\(folder.id)" }) {
+            targets.append(ShelfTarget(id: "folder.\(folder.id)", title: folder.name, systemImage: "folder"))
+        }
+        if grouping == .topic {
+            for topic in TopicClassifier.Topic.catalog where !targets.contains(where: { $0.id == "topic.\(topic.id)" }) {
+                targets.append(ShelfTarget(id: "topic.\(topic.id)", title: topic.displayName, systemImage: topic.systemImage))
+            }
+        }
+        return targets
+    }
+
     private var shelfSection: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                sectionTitle("Bücherregal", systemImage: "books.vertical")
-                Spacer()
-                Menu {
-                    ForEach(ShelfDecor.catalog, id: \.sprite) { entry in
-                        Button(L(entry.name)) { withAnimation(Theme.Motion.flow) { ShelfDecor.shared.add(entry.sprite) } }
-                    }
+                Button {
+                    withAnimation(Theme.Motion.flow) { shelfCollapsed.toggle() }
                 } label: {
-                    Label("Dekorieren", systemImage: "sparkles")
+                    HStack(spacing: 8) {
+                        sectionTitle("Bücherregal", systemImage: "books.vertical")
+                        Image(systemName: "chevron.down")
+                            .flowFont(.callout, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(shelfCollapsed ? -90 : 0))
+                    }
+                    .contentShape(Rectangle())
                 }
-                .menuStyle(.button)
-                .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
-                .fixedSize()
-                .help("Gegenstände ins Regal stellen — danach per Drag an jeden freien Platz")
-                SegmentedPills(selection: $sort, options: ShelfSort.allCases.map { PillOption(value: $0, label: $0.label) }, size: .small)
+                .buttonStyle(.plain)
+                .help(shelfCollapsed ? "Regal aufklappen" : "Regal einklappen")
+                .accessibilityValue(shelfCollapsed ? L("Eingeklappt") : L("Aufgeklappt"))
+                Spacer()
+                if !shelfCollapsed {
+                    shelfControls
+                }
             }
-            BookshelfView(
-                compartments: ShelfArrangement.compartments(for: shelf, grouping: settingsStore.settings.sidebarGrouping, folders: folders),
-                openingBookID: openingFrom == "spine" ? opening?.id : nil,
-                namespace: shelfNamespace,
-                onOpen: { book in openingFrom = "spine"; open(book) },
-                onAdd: { showFileImporter = true }
-            )
+            if !shelfCollapsed {
+                ShelfWallBar(compartments: shelfCompartments)
+                    .transition(.opacity)
+                if !deskBooks.isEmpty {
+                    ShelfDeskView(
+                        books: deskBooks,
+                        targets: shelvingTargets,
+                        namespace: shelfNamespace,
+                        suggestion: { ShelfShelving.suggestion(for: $0, grouping: settingsStore.settings.sidebarGrouping, folders: folders) },
+                        onOpen: { book in open(book) }
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+                BookshelfView(
+                    compartments: shelfCompartments,
+                    openingBookID: openingFrom == "spine" ? opening?.id : nil,
+                    namespace: shelfNamespace,
+                    onOpen: { book in openingFrom = "spine"; open(book) },
+                    onAdd: { showFileImporter = true }
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
+    }
+
+    @ViewBuilder
+    private var shelfControls: some View {
+        // One button for the case and its decoration (v5.1).
+        ShelfMenuButton(sectionIDs: ShelfWallStore.shared.sections(shelfCompartments, on: ShelfWallStore.shared.selectedWallID).map(\.id))
+        SegmentedPills(selection: $sort, options: ShelfSort.allCases.map { PillOption(value: $0, label: $0.label) }, size: .small)
     }
 
     private var welcome: some View {

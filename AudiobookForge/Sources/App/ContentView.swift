@@ -1,6 +1,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension EnvironmentValues {
+    /// True while the sidebar shows (beside the content or as the narrow
+    /// window's overlay). The player hides its toolbar title then: the
+    /// sidebar already highlights the book, and the title sat over it.
+    @Entry var sidebarShown: Bool = true
+}
+
 enum SidebarSelection: Hashable {
     /// Library shelf (continue listening, all books, import).
     case home
@@ -51,8 +58,17 @@ struct ContentView: View {
     private var powerMode: PowerMode { PowerMonitor.shared.mode(for: settingsStore.settings) }
 
     private var ambientMotionAllowed: Bool {
-        !reduceMotion && settingsStore.settings.motionMode == .system && powerMode.animates
+        !reduceMotion && settingsStore.settings.motionMode == .system && decorationsAnimate
     }
+
+    /// Decorative motion (background drift, shelf cat, scenes): only in an
+    /// energy mode that allows it and while a window is on screen.
+    private var decorationsAnimate: Bool { powerMode.animates && PowerMonitor.shared.appVisible }
+
+    /// The scene only moves while its sound runs (book playing or the
+    /// short preview); paused it is a still picture (energy, 2026-12-16:
+    /// a paused fire kept WindowServer at ~40 % CPU and the GPU at ~45 %).
+    private var ambientAnimates: Bool { ambientMotionAllowed && playback.ambient.isAudible }
 
     private var showsAmbientVisuals: Bool {
         guard playback.ambient.scene != nil, let bookID = playback.bookID else { return false }
@@ -63,9 +79,11 @@ struct ContentView: View {
         ZStack {
             FlowBackground()
                 .environment(\.backgroundMood, showsAmbientVisuals ? playback.ambient.mood : nil)
+                // Fully covered by the opaque scene: don't redraw it 3×/s.
+                .environment(\.energyAnimates, decorationsAnimate && !showsAmbientVisuals)
 
             if showsAmbientVisuals, let scene = playback.ambient.scene {
-                PixelSceneView(scene: scene, intensity: playback.ambient.intensity, animated: ambientMotionAllowed,
+                PixelSceneView(scene: scene, intensity: playback.ambient.intensity, animated: ambientAnimates,
                                contentOffsetX: 0,
                                lastFlash: playback.ambient.lastFlash)
                     .ignoresSafeArea()
@@ -108,7 +126,7 @@ struct ContentView: View {
             }
 
             if showsAmbientVisuals, powerMode.animates, let scene = playback.ambient.scene {
-                PixelSceneGlow(scene: scene, intensity: playback.ambient.intensity, animated: ambientMotionAllowed,
+                PixelSceneGlow(scene: scene, intensity: playback.ambient.intensity, animated: ambientAnimates,
                                lastFlash: playback.ambient.lastFlash, burnDownEnd: playback.ambient.burnDownEnd)
                     .ignoresSafeArea()
                 .allowsHitTesting(false)
@@ -158,8 +176,9 @@ struct ContentView: View {
         .preferredColorScheme(colorSchemeOverride)
         .dynamicTypeSize(Theme.dynamicTypeSize(for: settingsStore.settings.textSizeStep))
         .environment(\.appTextScale, textScale)
+        .environment(\.sidebarShown, showsSidebar)
         .environment(\.flowAccent, accent)
-        .environment(\.energyAnimates, powerMode.animates)
+        .environment(\.energyAnimates, decorationsAnimate)
         .environment(\.surfaceLevel, SurfaceLevel(intensity: settingsStore.settings.glassIntensity))
         .appFont(size: 13 * textScale)
         .environment(\.pixelMode, settingsStore.settings.pixelMode)

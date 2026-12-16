@@ -320,18 +320,25 @@ struct SegmentedPills<Option: Hashable>: View {
     @Binding var selection: Option
     let options: [PillOption<Option>]
     var size: ControlSize = .regular
-    /// Set to `false` inside a macOS 26 toolbar item whose native Liquid Glass
-    /// capsule already provides the outer pill track (avoids a double rim).
-    var showsContainer: Bool = true
+    /// The outer track the selected pill slides in.
+    enum Track { case none, flat, glass }
+    var track: Track = .flat
+    private var showsContainer: Bool { track != .none }
 
     @Environment(\.flowAccent) private var accent
     @Namespace private var namespace
 
     init(selection: Binding<Option>, options: [PillOption<Option>], size: ControlSize = .regular, showsContainer: Bool = true) {
+        self.init(selection: selection, options: options, size: size, track: showsContainer ? .flat : .none)
+    }
+
+    /// `.glass` for a toolbar: an own Liquid Glass track with an even inset
+    /// around the selected pill (hide the toolbar item's shared background).
+    init(selection: Binding<Option>, options: [PillOption<Option>], size: ControlSize = .regular, track: Track) {
         _selection = selection
         self.options = options
         self.size = size
-        self.showsContainer = showsContainer
+        self.track = track
     }
 
     /// Legacy tuple initializer.
@@ -353,12 +360,17 @@ struct SegmentedPills<Option: Hashable>: View {
             }
         }
         return Group {
-            if showsContainer {
+            switch track {
+            case .flat:
                 row
                     .padding(2.5)
                     .background(flowShape(pixelMode).fill(Color.primary.opacity(0.055)))
                     .overlay(flowShape(pixelMode).stroke(Color.primary.opacity(0.07), lineWidth: 0.6))
-            } else {
+            case .glass:
+                row
+                    .padding(3)
+                    .glassEffect(.regular, in: flowShape(pixelMode))
+            case .none:
                 row
             }
         }

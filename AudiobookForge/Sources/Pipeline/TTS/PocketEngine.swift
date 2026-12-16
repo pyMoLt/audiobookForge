@@ -83,12 +83,16 @@ struct PocketEngine: TTSEngine {
         let segmentsURL = outputURL.deletingPathExtension().appendingPathExtension("segments.json")
         defer { try? FileManager.default.removeItem(at: segmentsURL) }
 
+        let needsDownload = !voice.hasPrefix("clone:")
+            && !environment.isVoiceCached(PhononEngine.split(voice).name, variant: variant)
         return try await PCMBridgeRunner.run(
             executable: environment.pythonExecutableURL,
             arguments: ["-I", script.path, "--plan", planURL.path, "--variant", variant, "--lang", language, "--threads", "1",
                         "--temperature", String(format: "%.3f", settings.pocketTemperature),
                         "--segments-json", segmentsURL.path] + voiceArguments,
-            environment: environment.processEnvironment(),
+            // Offline unless a published voice still has to be fetched
+            // (its first use is a download).
+            environment: needsDownload ? environment.processEnvironment() : NetworkPolicy.offline(environment.processEnvironment()),
             segmentsURL: segmentsURL,
             outputURL: outputURL,
             settings: settings,

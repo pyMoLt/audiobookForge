@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 import IOKit.ps
@@ -89,6 +90,10 @@ final class PowerMonitor {
 
     private(set) var onAdapter = true
     private(set) var systemLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    /// False while no window of the app is on screen (covered, minimized,
+    /// on another Space, hidden). Decorative animations stop then: a
+    /// SwiftUI TimelineView keeps ticking in an invisible window.
+    private(set) var appVisible = true
     @ObservationIgnored private var runLoopSource: CFRunLoopSource?
 
     private init() {
@@ -105,6 +110,14 @@ final class PowerMonitor {
         NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { PowerMonitor.shared.refresh() }
         }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeOcclusionStateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { PowerMonitor.shared.refreshVisibility() }
+        }
+    }
+
+    func refreshVisibility() {
+        let visible = NSApp.map { $0.occlusionState.contains(.visible) } ?? true
+        if appVisible != visible { appVisible = visible }
     }
 
     func refresh() {

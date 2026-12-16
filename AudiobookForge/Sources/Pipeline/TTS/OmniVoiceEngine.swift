@@ -103,6 +103,7 @@ struct OmniVoiceEngine: TTSEngine {
 
         let process = Process()
         process.executableURL = bridge.pythonExecutableURL
+        process.environment = NetworkPolicy.offline()
         let scriptURL = Bundle.main.url(forResource: "omnivoice_bridge", withExtension: "py", subdirectory: "Bridge")
             ?? Bundle.main.url(forResource: "omnivoice_bridge", withExtension: "py")
             ?? bridge.bridgeScriptURL.deletingLastPathComponent().appendingPathComponent("omnivoice_bridge.py")

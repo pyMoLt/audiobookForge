@@ -1,5 +1,8 @@
 import XCTest
 import AVFoundation
+import AppKit
+import Combine
+import QuartzCore
 @testable import AudiobookForge
 
 /// Plan 9.2 — Erscheinungsbild: Persistenz, Migration, Textskalierung,
@@ -408,5 +411,98 @@ final class DarkModeAccentTextTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(ContrastMath.ratio(lum, surface), 4.5, "\(accent)")
         }
         XCTAssertGreaterThan(AppAccent.graphite.darkModeLift, 0)
+    }
+}
+
+/// Energy (2026-12-16): scene animations are capped to the frame rate they
+/// need, and the playback clock ticks apart from the rest of the player.
+@MainActor
+final class IdleEnergyTests: XCTestCase {
+    func testSceneRunsAtOneSharedFrameRateUnlessOverridden() {
+        // Mixed rates make the display run at a common multiple, so every
+        // scene animation shares one rate …
+        let flicker = PixelSceneSupport.flicker(duration: 3, low: 0.4, high: 1, seed: 1)
+        XCTAssertEqual(PixelSceneSupport.frameRate(for: flicker), PixelSceneSupport.sceneFrameRate)
+        XCTAssertEqual(PixelSceneSupport.frameRate(for: CABasicAnimation(keyPath: "position.y")), 15)
+        // … unless one sets its own (the shelf cat: 8 fps).
+        let cat = CAAnimationGroup()
+        cat.setValue(Float(8), forKey: PixelSceneSupport.frameRateKey)
+        XCTAssertEqual(PixelSceneSupport.frameRate(for: cat), 8)
+    }
+
+    func testPooledParticleLivesAndHidesBetweenCycles() {
+        let track = PixelSceneSupport.particleTrack(
+            seed: 1, cycles: 3, life: 1...2, gap: 0.5...1, peak: 1, end: 0.1,
+            start: { random in CGPoint(x: random.next() * 100, y: 0) },
+            travel: { _ in CGVector(dx: 0, dy: 30) })
+        XCTAssertEqual(track.repeatCount, .infinity)
+        let opacity = track.animations?.compactMap { $0 as? CAKeyframeAnimation }.first { $0.keyPath == "opacity" }
+        let position = track.animations?.compactMap { $0 as? CAKeyframeAnimation }.first { $0.keyPath == "position" }
+        XCTAssertEqual(opacity?.values as? [Float], [1, 0.1, 0, 0, 1, 0.1, 0, 0, 1, 0.1, 0, 0])
+        let points = (position?.values as? [NSValue])?.map(\.pointValue) ?? []
+        XCTAssertEqual(points.count, 12)
+        XCTAssertEqual(points[1].y - points[0].y, 30, accuracy: 0.001)
+        XCTAssertEqual(points.last, points.first, "loops back to its first start while hidden")
+        XCTAssertEqual(opacity?.keyTimes?.last?.doubleValue ?? 0, 1, accuracy: 0.0001)
+    }
+
+    func testPaceCapsEveryAnimationInTheTree() {
+        let root = CALayer()
+        let child = CALayer()
+        root.addSublayer(child)
+        child.add(PixelSceneSupport.flicker(duration: 3, low: 0.4, high: 1, seed: 2), forKey: "flicker")
+        let move = CABasicAnimation(keyPath: "position.x")
+        move.duration = 4
+        move.repeatCount = .infinity
+        root.add(move, forKey: "move")
+
+        PixelSceneSupport.pace(root)
+
+        XCTAssertEqual(child.animation(forKey: "flicker")?.preferredFrameRateRange.maximum, 15)
+        XCTAssertEqual(root.animation(forKey: "move")?.preferredFrameRateRange.preferred, 15)
+    }
+
+    func testClockHoldsTicksWhileNoWindowIsVisible() {
+        let clock = PlaybackClock()
+        var visible = true
+        clock.isVisible = { visible }
+
+        clock.publish(1.25)
+        XCTAssertEqual(clock.time, 1.25)
+
+        visible = false
+        clock.publish(2.5)
+        clock.publish(2.75)
+        XCTAssertEqual(clock.time, 1.25, "no UI ticks while hidden")
+
+        visible = true
+        NotificationCenter.default.post(name: NSApplication.didChangeOcclusionStateNotification, object: nil)
+        XCTAssertEqual(clock.time, 2.75, "latest tick delivered once a window shows")
+    }
+
+    func testClockRendersOncePerSecondAndOnJumps() {
+        let clock = PlaybackClock()
+        clock.isVisible = { true }
+        clock.publish(3.0)
+        clock.publish(3.25)
+        clock.publish(3.75)
+        XCTAssertEqual(clock.time, 3.0, "same second: no new render")
+        clock.publish(4.0)
+        XCTAssertEqual(clock.time, 4.0)
+        clock.publish(1.5)
+        XCTAssertEqual(clock.time, 1.5, "a seek back shows at once")
+    }
+
+    func testCoordinatorTimeFeedsTheClockNotItsOwnObservers() {
+        let coordinator = AudioPlayerCoordinator()
+        coordinator.clock.isVisible = { true }
+        var coordinatorChanges = 0
+        let token = coordinator.objectWillChange.sink { coordinatorChanges += 1 }
+        defer { token.cancel() }
+
+        coordinator.currentTime = 12
+
+        XCTAssertEqual(coordinator.clock.time, 12)
+        XCTAssertEqual(coordinatorChanges, 0, "a time tick must not re-render menu, controls and cover")
     }
 }

@@ -9,6 +9,7 @@
 // Usage:
 //   swiftc -O scripts/make_scene_sprites.swift -o /tmp/make_sprites
 //   /tmp/make_sprites <pixelized-dir> <resources-out-dir>
+//   /tmp/make_sprites --shelf <resources-out-dir>    (shelf objects only)
 //
 // Only Apple frameworks. Deterministic: same input → same output.
 
@@ -708,13 +709,209 @@ func makeCactus() -> Canvas {
     return outlined(c)
 }
 
+
+// MARK: Decor pack (v5.1)
+
+func line(_ c: inout Canvas, _ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double, _ col: RGB, width: Int = 1) {
+    let steps = Int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1
+    for i in 0...steps {
+        let t = Double(i) / Double(steps)
+        let x = Int((x0 + (x1 - x0) * t).rounded()), y = Int((y0 + (y1 - y0) * t).rounded())
+        fillRect(&c, x, y, width, width, col)
+    }
+}
+
+func disc(_ c: inout Canvas, _ cx: Double, _ cy: Double, _ r: Double, _ col: RGB) {
+    for y in 0..<c.height { for x in 0..<c.width {
+        let dx = Double(x) - cx, dy = Double(y) - cy
+        if dx * dx + dy * dy <= r * r { c.set(x, y, col.0, col.1, col.2, 1) }
+    } }
+}
+
+/// Banker's reading lamp: green glass shade, brass stand.
+func makeLamp() -> Canvas {
+    var c = Canvas(width: 22, height: 28)
+    let brass: RGB = (0.80, 0.62, 0.25), brassLight: RGB = (0.96, 0.82, 0.44)
+    let shade: RGB = (0.18, 0.50, 0.34), shadeLight: RGB = (0.32, 0.70, 0.48)
+    for y in 4..<11 { let inset = max(0, 4 - (y - 4)); fillRect(&c, 2 + inset / 2, y, 18 - inset, 1, shade) }
+    fillRect(&c, 4, 5, 14, 1, shadeLight)
+    fillRect(&c, 3, 11, 16, 1, (1.0, 0.86, 0.50))       // light under the shade
+    fillRect(&c, 10, 12, 2, 11, brass); fillRect(&c, 10, 12, 1, 11, brassLight)
+    fillRect(&c, 4, 23, 14, 3, brass); fillRect(&c, 5, 23, 12, 1, brassLight)
+    fillRect(&c, 16, 14, 1, 6, (0.60, 0.46, 0.20))      // pull chain
+    return outlined(c)
+}
+
+/// A library ladder leaning against the case.
+func makeLadder() -> Canvas {
+    var c = Canvas(width: 20, height: 52)
+    let wood: RGB = (0.56, 0.36, 0.20), light: RGB = (0.72, 0.50, 0.30)
+    line(&c, 3, 51, 8, 1, wood, width: 2)
+    line(&c, 13, 51, 18, 1, wood, width: 2)
+    for rung in 0..<6 {
+        let y = 46.0 - Double(rung) * 8.5
+        let shift = (51 - y) / 50 * 5
+        line(&c, 4 + shift, y, 14 + shift, y, light, width: 1)
+    }
+    fillRect(&c, 2, 50, 3, 2, (0.36, 0.24, 0.14)); fillRect(&c, 12, 50, 3, 2, (0.36, 0.24, 0.14))
+    return outlined(c)
+}
+
+/// Small mantel clock.
+func makeClock() -> Canvas {
+    var c = Canvas(width: 18, height: 22)
+    let wood: RGB = (0.50, 0.30, 0.16), face: RGB = (0.96, 0.93, 0.84)
+    fillRect(&c, 2, 6, 14, 14, wood)
+    disc(&c, 9, 8.5, 7.5, wood)
+    disc(&c, 9, 9, 5.2, face)
+    line(&c, 9, 9, 9, 5.5, (0.15, 0.12, 0.10))          // minute hand
+    line(&c, 9, 9, 11.5, 10.5, (0.15, 0.12, 0.10))      // hour hand
+    fillRect(&c, 6, 16, 6, 2, (0.80, 0.62, 0.25))       // brass plate
+    fillRect(&c, 1, 20, 16, 2, (0.40, 0.24, 0.12))
+    return outlined(c)
+}
+
+/// Old wooden tube radio.
+func makeRadio() -> Canvas {
+    var c = Canvas(width: 26, height: 18)
+    let wood: RGB = (0.58, 0.36, 0.18), light: RGB = (0.74, 0.50, 0.28), cloth: RGB = (0.86, 0.78, 0.58)
+    fillRect(&c, 1, 3, 24, 13, wood)
+    disc(&c, 7, 4, 4, wood); disc(&c, 19, 4, 4, wood); fillRect(&c, 7, 0, 12, 4, wood)
+    fillRect(&c, 3, 5, 12, 9, cloth)
+    for x in stride(from: 4, to: 15, by: 2) { fillRect(&c, x, 5, 1, 9, (0.72, 0.64, 0.46)) }
+    fillRect(&c, 17, 6, 6, 3, (0.98, 0.86, 0.52))       // dial
+    fillRect(&c, 19, 6, 1, 3, (0.70, 0.20, 0.15))
+    disc(&c, 18.5, 12, 1.6, light); disc(&c, 22, 12, 1.6, light)
+    fillRect(&c, 2, 16, 3, 2, (0.30, 0.18, 0.10)); fillRect(&c, 21, 16, 3, 2, (0.30, 0.18, 0.10))
+    return outlined(c)
+}
+
+/// Round teapot with spout.
+func makeTeapot() -> Canvas {
+    var c = Canvas(width: 24, height: 16)
+    let pot: RGB = (0.86, 0.36, 0.30), light: RGB = (0.96, 0.54, 0.46)
+    disc(&c, 11, 9.5, 6.5, pot)
+    fillRect(&c, 5, 14, 13, 2, pot)
+    disc(&c, 9, 7, 2, light)
+    line(&c, 17, 10, 22, 5, pot, width: 2)              // spout
+    line(&c, 4, 7, 2, 10, pot); line(&c, 2, 10, 4, 13, pot) // handle
+    fillRect(&c, 8, 2, 6, 2, pot); fillRect(&c, 10, 0, 2, 2, (0.95, 0.85, 0.40)) // lid + knob
+    return outlined(c)
+}
+
+/// Hanging-style lantern standing on its base, warm glass.
+func makeLantern() -> Canvas {
+    var c = Canvas(width: 14, height: 24)
+    let metal: RGB = (0.24, 0.24, 0.26), glow: RGB = (1.0, 0.80, 0.40), core: RGB = (1.0, 0.95, 0.70)
+    fillRect(&c, 5, 0, 4, 1, metal); fillRect(&c, 4, 1, 1, 3, metal); fillRect(&c, 9, 1, 1, 3, metal) // ring
+    fillRect(&c, 2, 4, 10, 2, metal)
+    fillRect(&c, 3, 6, 8, 13, glow)
+    fillRect(&c, 6, 10, 2, 5, core)
+    fillRect(&c, 3, 6, 1, 13, metal); fillRect(&c, 10, 6, 1, 13, metal); fillRect(&c, 6, 6, 1, 4, metal)
+    fillRect(&c, 2, 19, 10, 3, metal); fillRect(&c, 1, 22, 12, 2, metal)
+    return outlined(c)
+}
+
+/// A ship in a bottle, lying on a little stand.
+func makeShipInBottle() -> Canvas {
+    var c = Canvas(width: 32, height: 16)
+    let glass: RGB = (0.70, 0.86, 0.84), glassLight: RGB = (0.88, 0.96, 0.94)
+    fillRect(&c, 3, 2, 21, 10, glass)
+    fillRect(&c, 24, 4, 4, 6, glass); fillRect(&c, 28, 5, 3, 4, (0.66, 0.46, 0.28)) // neck + cork
+    fillRect(&c, 4, 3, 18, 1, glassLight)
+    fillRect(&c, 7, 9, 13, 2, (0.42, 0.26, 0.14))       // hull
+    fillRect(&c, 12, 4, 1, 5, (0.30, 0.20, 0.12))       // mast
+    fillRect(&c, 9, 4, 3, 4, (0.97, 0.96, 0.92)); fillRect(&c, 13, 5, 3, 3, (0.97, 0.96, 0.92)) // sails
+    fillRect(&c, 4, 11, 18, 1, (0.30, 0.50, 0.70))      // sea
+    fillRect(&c, 6, 13, 3, 3, (0.50, 0.30, 0.16)); fillRect(&c, 19, 13, 3, 3, (0.50, 0.30, 0.16)) // stand
+    return outlined(c)
+}
+
+/// A string of fairy lights sagging between two hooks.
+func makeFairyLights() -> Canvas {
+    var c = Canvas(width: 44, height: 12)
+    let wire: RGB = (0.22, 0.30, 0.22)
+    let colours: [RGB] = [(1.0, 0.82, 0.36), (1.0, 0.48, 0.42), (0.52, 0.80, 1.0), (0.62, 0.92, 0.52)]
+    var previous: (Int, Int)? = nil
+    for x in 0..<44 {
+        let t = Double(x) / 43
+        let y = Int((1 + sin(t * .pi) * 6).rounded())
+        if let (px, py) = previous { line(&c, Double(px), Double(py), Double(x), Double(y), wire) }
+        previous = (x, y)
+        if x % 6 == 3 {
+            let col = colours[(x / 6) % colours.count]
+            fillRect(&c, x - 1, y + 1, 3, 3, col)
+            fillRect(&c, x, y + 1, 1, 1, (1, 1, 0.95))
+        }
+    }
+    return c   // no outline: the bulbs glow
+}
+
+/// Gold trophy cup.
+func makeTrophy() -> Canvas {
+    var c = Canvas(width: 18, height: 22)
+    let gold: RGB = (0.92, 0.72, 0.24), light: RGB = (1.0, 0.90, 0.50)
+    for y in 1..<10 { let inset = max(0, (y - 5)); fillRect(&c, 3 + inset, y, 12 - 2 * inset, 1, gold) }
+    fillRect(&c, 5, 2, 2, 6, light)
+    line(&c, 3, 2, 0, 4, gold); line(&c, 0, 4, 3, 7, gold)       // handles
+    line(&c, 14, 2, 17, 4, gold); line(&c, 17, 4, 14, 7, gold)
+    fillRect(&c, 8, 10, 2, 5, gold)
+    fillRect(&c, 5, 15, 8, 2, gold)
+    fillRect(&c, 3, 17, 12, 5, (0.36, 0.24, 0.16)); fillRect(&c, 6, 19, 6, 1, light)
+    return outlined(c)
+}
+
+/// Brass microscope (medicine, science).
+func makeMicroscope() -> Canvas {
+    var c = Canvas(width: 20, height: 28)
+    let body: RGB = (0.26, 0.28, 0.34), brass: RGB = (0.84, 0.66, 0.30), light: RGB = (0.96, 0.84, 0.48)
+    line(&c, 6, 2, 11, 15, body, width: 3)               // tube
+    fillRect(&c, 4, 0, 5, 2, brass)                      // eyepiece
+    fillRect(&c, 10, 15, 3, 3, brass)                    // objective
+    line(&c, 15, 6, 15, 22, body, width: 2)              // arm
+    line(&c, 9, 8, 15, 8, body, width: 2)
+    fillRect(&c, 6, 19, 11, 2, light)                    // stage
+    fillRect(&c, 3, 23, 15, 4, body); fillRect(&c, 4, 23, 13, 1, (0.40, 0.42, 0.48))
+    return outlined(c)
+}
+
+/// Stethoscope lying in a loop (medicine).
+func makeStethoscope() -> Canvas {
+    var c = Canvas(width: 24, height: 16)
+    let tube: RGB = (0.20, 0.22, 0.26), metal: RGB = (0.80, 0.82, 0.86)
+    for i in 0..<60 {
+        let t = Double(i) / 60 * 2 * .pi
+        let x = 10 + cos(t) * 8, y = 8 + sin(t) * 5
+        fillRect(&c, Int(x.rounded()), Int(y.rounded()), 2, 2, tube)
+    }
+    line(&c, 16, 10, 21, 13, tube, width: 2)
+    disc(&c, 21.5, 12.5, 2.6, metal)                     // chest piece
+    fillRect(&c, 2, 2, 2, 2, metal); fillRect(&c, 6, 1, 2, 2, metal) // ear tips
+    return outlined(c)
+}
+
+/// Anatomy skull (medicine).
+func makeSkull() -> Canvas {
+    var c = Canvas(width: 16, height: 18)
+    let bone: RGB = (0.94, 0.91, 0.82), shade: RGB = (0.80, 0.76, 0.66), dark: RGB = (0.22, 0.18, 0.16)
+    disc(&c, 8, 7, 6.5, bone)
+    fillRect(&c, 4, 10, 8, 5, bone)
+    fillRect(&c, 4, 14, 8, 1, shade)
+    fillRect(&c, 4, 7, 3, 3, dark); fillRect(&c, 9, 7, 3, 3, dark) // eyes
+    fillRect(&c, 7, 11, 2, 2, dark)                                // nose
+    for x in stride(from: 5, to: 12, by: 2) { fillRect(&c, x, 15, 1, 2, bone) }
+    fillRect(&c, 2, 17, 12, 1, (0.40, 0.28, 0.18))                 // little stand
+    return outlined(c)
+}
+
 // MARK: Shelf cat
 
 /// A small tabby cat for the shelf, 20×16 px per frame, facing right.
 /// Frames: 0–1 sit (tail swish), 2–5 walk, 6–7 sleep (breathing),
-/// 8–9 paw at something, 10 held up (dangling).
+/// 8–9 paw at something, 10 held up (dangling); v5.1: 11 stretch,
+/// 12–13 groom (paw to mouth), 14 yawn.
 func makeCat() -> Canvas {
-    let fw = 20, fh = 16, frames = 11
+    let fw = 20, fh = 16, frames = 15
     var sheet = Canvas(width: fw * frames, height: fh)
     let fur: RGB = (0.92, 0.60, 0.30), stripe: RGB = (0.74, 0.42, 0.18), light: RGB = (1.0, 0.86, 0.68)
     let ink: RGB = (0.22, 0.14, 0.10), pink: RGB = (0.96, 0.62, 0.66)
@@ -739,6 +936,42 @@ func makeCat() -> Canvas {
             for y in 13...15 { px(8, y, fur); px(12, y, fur) }          // legs
             for (x, y) in [(13, 11), (14, 12), (14, 13), (15, 14), (15, 15)] { px(x, y, stripe) } // tail
             for y in [7, 9] { px(7, y, stripe); px(13, y, stripe) }
+            return outlined(c)
+        }
+        if f == 11 {
+            // Stretch: front low and long, back end up, tail high.
+            ellipse(6.0, 9.5, 3.6, 3.2, fur)                       // hind quarters, raised
+            ellipse(11.5, 12.0, 4.6, 2.2, fur)                     // front, low
+            ellipse(16.0, 11.0, 2.9, 2.5, fur)                     // head, low
+            px(15, 8, fur); px(17, 8, fur); px(15, 8, pink); px(17, 8, pink) // ears
+            px(15, 11, ink); px(17, 11, ink); px(18, 12, pink)     // squinting eyes, nose
+            for x in 13...19 { px(x, 14, fur) }                    // front legs stretched out
+            px(5, 12, fur); px(5, 13, fur); px(5, 14, fur); px(7, 12, fur); px(7, 13, fur); px(7, 14, fur)
+            for (x, y) in [(3, 8), (2, 7), (2, 6), (2, 5), (3, 4), (3, 3)] { px(x, y, stripe) } // tail up
+            for x in [5, 7, 10] { px(x, 7 + (x > 8 ? 3 : 0), stripe) }
+            return outlined(c)
+        }
+        if f >= 12 {
+            // Sitting body; 12–13 groom, 14 yawn.
+            ellipse(9.5, 10.5, 4.6, 4.2, fur)
+            ellipse(10.5, 11.5, 2.2, 2.6, light)
+            px(8, 14, fur); px(12, 14, fur); px(9, 14, fur); px(13, 14, fur)
+            for x in [6, 8] { px(x, 8, stripe) }
+            for (x, y) in [(5, 13), (4, 12), (3, 12), (2, 11), (2, 10), (3, 9)] { px(x, y, stripe) }
+            if f == 14 {
+                // Yawn: head tipped up, eyes shut, mouth wide.
+                ellipse(13.0, 4.8, 3.2, 2.9, fur)
+                px(11, 2, fur); px(11, 1, fur); px(14, 2, fur); px(14, 1, fur); px(11, 2, pink); px(14, 2, pink)
+                px(11, 4, ink); px(12, 4, ink); px(14, 4, ink); px(15, 4, ink)
+                px(13, 6, pink); px(14, 6, pink); px(13, 7, pink); px(14, 7, ink)
+            } else {
+                // Groom: head bowed to a raised paw; tongue on the second frame.
+                ellipse(12.5, 6.8, 3.0, 2.8, fur)
+                px(10, 4, fur); px(10, 3, fur); px(13, 4, fur); px(13, 3, fur); px(10, 4, pink); px(13, 4, pink)
+                px(11, 7, ink); px(13, 7, ink)
+                px(14, 9, fur); px(15, 9, fur); px(15, 8, light); px(14, 10, fur)  // paw at the mouth
+                if f == 13 { px(14, 8, pink) }
+            }
             return outlined(c)
         }
         let sleeping = f == 6 || f == 7
@@ -815,13 +1048,26 @@ func makeShelfSprites(out: URL) throws {
     try makeMug().write(out.appendingPathComponent("shelf_mug.png"))
     try makeFrame().write(out.appendingPathComponent("shelf_frame.png"))
     try makeCactus().write(out.appendingPathComponent("shelf_cactus.png"))
-    print("shelf: 7 sprites")
+    let pack: [(String, Canvas)] = [
+        ("lamp", makeLamp()), ("ladder", makeLadder()), ("clock", makeClock()), ("radio", makeRadio()),
+        ("teapot", makeTeapot()), ("lantern", makeLantern()), ("ship", makeShipInBottle()), ("lights", makeFairyLights()),
+        ("trophy", makeTrophy()), ("microscope", makeMicroscope()), ("stethoscope", makeStethoscope()), ("skull", makeSkull()),
+    ]
+    for (name, canvas) in pack { try canvas.write(out.appendingPathComponent("shelf_\(name).png")) }
+    print("shelf: \(11 + pack.count) sprites")
 }
 
 // MARK: Main
 
 let args = CommandLine.arguments
-guard args.count == 3 else { print("usage: make_sprites <pixelized-dir> <out-dir>"); exit(1) }
+// `make_sprites --shelf <out-dir>`: only the shelf objects (no scene sources needed).
+if args.count == 3, args[1] == "--shelf" {
+    let out = URL(fileURLWithPath: args[2])
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    try makeShelfSprites(out: out)
+    exit(0)
+}
+guard args.count == 3 else { print("usage: make_sprites <pixelized-dir> <out-dir> | --shelf <out-dir>"); exit(1) }
 let pixelized = URL(fileURLWithPath: args[1]), out = URL(fileURLWithPath: args[2])
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 try makeFire(pixelized: pixelized, out: out)

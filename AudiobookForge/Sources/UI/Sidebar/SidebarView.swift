@@ -779,7 +779,7 @@ private struct MiniPlayer: View {
 
                 MiniPlayerPlayButton(coordinator: coordinator)
             }
-            MiniPlayerProgressBar(coordinator: coordinator)
+            MiniPlayerProgressBar(coordinator: coordinator, clock: coordinator.clock)
         }
         .padding(10)
         .flowGlass(cornerRadius: 16)
@@ -828,6 +828,7 @@ private struct MiniPlayerPlayButton: View {
 
 private struct MiniPlayerProgressBar: View {
     @ObservedObject var coordinator: AudioPlayerCoordinator
+    @ObservedObject var clock: PlaybackClock
 
     var body: some View {
         FlowProgressBar(fraction: coordinator.chapterDuration > 0 ? coordinator.chapterElapsed / coordinator.chapterDuration : 0, height: 3)

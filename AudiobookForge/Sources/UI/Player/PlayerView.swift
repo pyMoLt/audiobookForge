@@ -21,6 +21,7 @@ struct PlayerView: View {
     @State private var renameBookTitle = ""
     @State private var showRenameBook = false
     @FocusState private var isFocused: Bool
+    @Environment(\.sidebarShown) private var sidebarShown
 
     private var book: BookProject? { libraryStore.book(id: bookID) }
 
@@ -145,33 +146,39 @@ struct PlayerView: View {
 
     @ToolbarContentBuilder
     private func toolbar(book: BookProject) -> some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            let overScene = playback.ambient.scene != nil && playback.bookID == book.id
-            VStack(alignment: .leading, spacing: 0) {
-                Text(book.title)
-                    .flowFont(.callout, weight: .semibold)
-                    .foregroundStyle(overScene ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
-                    .lineLimit(1)
-                if !book.author.isEmpty {
-                    Text(book.author)
-                        .flowFont(.caption)
-                        .foregroundStyle(overScene ? AnyShapeStyle(Color.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+        if !sidebarShown {
+            ToolbarItem(placement: .navigation) {
+                let overScene = playback.ambient.scene != nil && playback.bookID == book.id
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(book.title)
+                        .flowFont(.callout, weight: .semibold)
+                        .foregroundStyle(overScene ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                    if !book.author.isEmpty {
+                        Text(book.author)
+                            .flowFont(.caption)
+                            .foregroundStyle(overScene ? AnyShapeStyle(Color.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                            .lineLimit(1)
+                    }
                 }
+                .shadow(color: .black.opacity(overScene ? 0.7 : 0), radius: 4, y: 1)
+                // Capped: a long title truncates instead of crowding the
+                // mode switch (full title in the tooltip).
+                .frame(minWidth: 60, idealWidth: 180, maxWidth: 220, alignment: .leading)
+                .padding(.horizontal, 6)
+                .help(book.author.isEmpty ? book.title : "\(book.title) — \(book.author)")
             }
-            .shadow(color: .black.opacity(overScene ? 0.7 : 0), radius: 4, y: 1)
-            // The toolbar sizes items by their ideal width: keep it modest so
-            // a long title truncates instead of pushing the mode switch into
-            // the overflow menu in narrow windows.
-            .frame(minWidth: 80, idealWidth: 200, maxWidth: 320, alignment: .leading)
-            .padding(.horizontal, 6)
+            .sharedBackgroundVisibility(.hidden)
         }
-        .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .principal) {
+            // Own glass track (not the toolbar's capsule): the selected pill
+            // sits in it with the same inset on every side.
             SegmentedPills(selection: presetBinding, options: LayoutPreset.allCases.map {
                 PillOption(value: Optional($0), label: $0.label, systemImage: $0.systemImage)
-            }, size: .small, showsContainer: false)
+            }, size: .small, track: .glass)
         }
+        .sharedBackgroundVisibility(.hidden)
         ToolbarItemGroup(placement: .primaryAction) {
             Toggle(isOn: $showChapters) {
                 Label("Kapitel", systemImage: "list.bullet")
@@ -381,7 +388,7 @@ private struct PlayerStage: View {
                 if coverWidth >= 64 {
                     StageCoverView(book: book, width: coverWidth, coordinator: coordinator)
                 }
-                StageTitleBlock(book: book, coordinator: coordinator, compact: compact, overScene: overScene)
+                StageTitleBlock(book: book, coordinator: coordinator, clock: coordinator.clock, compact: compact, overScene: overScene)
 
                 // Subtitle pill: only here, where the text pane is closed
                 // (audit finding 4 — no duplicate next to the read-along).
@@ -390,7 +397,7 @@ private struct PlayerStage: View {
                 }
 
                 VStack(spacing: compact ? 10 : 18) {
-                    FlowScrubber(coordinator: coordinator)
+                    FlowScrubber(coordinator: coordinator, clock: coordinator.clock)
                     TransportControls(coordinator: coordinator, large: !compact)
                     SecondaryControls(coordinator: coordinator, compact: compact)
                 }
@@ -422,6 +429,8 @@ private struct StageCoverView: View {
 private struct StageTitleBlock: View {
     let book: BookProject
     @ObservedObject var coordinator: AudioPlayerCoordinator
+    /// "Book: n min left" follows the clock.
+    @ObservedObject var clock: PlaybackClock
     let compact: Bool
     let overScene: Bool
 
@@ -469,22 +478,26 @@ private struct StageSubtitleBlock: View {
 private struct SubtitlePill: View {
     let text: String?
 
+    /// One glass pill that stays while the sentences change inside it
+    /// (energy, 2026-12-16): before, every sentence (~3 s) removed the pill
+    /// and materialized a new Liquid Glass element with its transition.
     var body: some View {
+        let shown = (text ?? "").isEmpty ? nil : text
         ZStack {
-            if let text, !text.isEmpty {
-                Text(text)
+            if let shown {
+                Text(shown)
                     .appFont(size: 15, design: .serif)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
+                    .contentTransition(.opacity)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .flowGlass(cornerRadius: 18)
-                    .id(text)
-                    .transition(.opacity.combined(with: .offset(y: 6)))
+                    .transition(.opacity)
             }
         }
         .frame(minHeight: 44)
-        .animation(.easeInOut(duration: 0.35), value: text)
+        .animation(.easeInOut(duration: 0.35), value: shown)
     }
 }
 
@@ -511,7 +524,7 @@ private struct PlayerBar: View {
         HStack(spacing: 18) {
             nowPlaying.frame(width: 220, alignment: .leading)
             TransportControls(coordinator: coordinator, large: false)
-            FlowScrubber(coordinator: coordinator, compact: true)
+            FlowScrubber(coordinator: coordinator, clock: coordinator.clock, compact: true)
                 .frame(minWidth: 220)
             SecondaryControls(coordinator: coordinator)
         }
@@ -525,7 +538,7 @@ private struct PlayerBar: View {
                 TransportControls(coordinator: coordinator, large: false)
             }
             HStack(spacing: 12) {
-                FlowScrubber(coordinator: coordinator, compact: true)
+                FlowScrubber(coordinator: coordinator, clock: coordinator.clock, compact: true)
                 SecondaryControls(coordinator: coordinator, compact: true)
             }
         }
@@ -811,6 +824,7 @@ struct AmbientPicker: View {
 /// remaining time. Dragging previews locally and seeks on release.
 struct FlowScrubber: View {
     @ObservedObject var coordinator: AudioPlayerCoordinator
+    @ObservedObject var clock: PlaybackClock
     var compact: Bool = false
 
     @State private var dragFraction: Double?
