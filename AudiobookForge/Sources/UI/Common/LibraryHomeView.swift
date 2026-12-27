@@ -124,31 +124,7 @@ struct LibraryHomeView: View {
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .epubDocument], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { onImport(urls) }
         }
-        .alert(
-            "„\(bookToDelete?.title ?? "")“ löschen?",
-            isPresented: Binding(
-                get: { bookToDelete != nil },
-                set: { if !$0 { bookToDelete = nil } }
-            ),
-            presenting: bookToDelete
-        ) { book in
-            Button("Löschen", role: .destructive) {
-                deleteBook(book)
-            }
-            Button("Abbrechen", role: .cancel) {
-                bookToDelete = nil
-            }
-        } message: { book in
-            Text("Alle Projektdaten, Texte und Zwischen-Audiodateien werden unwiderruflich von der Festplatte gelöscht.")
-        }
-    }
-
-    private func deleteBook(_ book: BookProject) {
-        pipelineController.cancelProcessing(bookID: book.id)
-        if playback.bookID == book.id { playback.close() }
-        libraryStore.remove(book)
-        libraryStore.flush()
-        bookToDelete = nil
+        .bookDeletionAlert(book: $bookToDelete)
     }
 
     // MARK: Header
@@ -187,10 +163,10 @@ struct LibraryHomeView: View {
         let thisMonth = ListeningStats.thisMonth()
         if hours > 0 || today > 0 || thisMonth > 0 {
             if today > 0 {
-                parts.append(String(localized: "heute \(ListeningTimeFormatter.compact(today)) gehört"))
+                parts.append(String(format: L("heute %@ gehört"), ListeningTimeFormatter.compact(today)))
             }
             if thisMonth > 0 {
-                parts.append(String(localized: "diesen Monat \(ListeningTimeFormatter.compact(thisMonth))"))
+                parts.append(String(format: L("diesen Monat %@"), ListeningTimeFormatter.compact(thisMonth)))
             }
         }
         return parts.joined(separator: " · ")
@@ -226,13 +202,21 @@ struct LibraryHomeView: View {
                         ForEach(continueListening, id: \.0.id) { book, summary in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(book.title).flowFont(.callout, weight: .semibold).lineLimit(2)
-                                Text("noch \(ListeningTimeFormatter.long(summary.remainingSeconds))")
+                                Text(String(format: L("noch %@"), ListeningTimeFormatter.long(summary.remainingSeconds)))
                                     .flowFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             .frame(width: 122, alignment: .leading)
                             .contentShape(Rectangle())
                             .contextMenu {
+                                if book.status == .completed {
+                                    Button {
+                                        NotificationCenter.default.post(name: .openExport, object: book.id)
+                                    } label: {
+                                        Label(L("Teilen / Exportieren …"), systemImage: "square.and.arrow.up")
+                                    }
+                                    Divider()
+                                }
                                 Button(role: .destructive) {
                                     withAnimation(Theme.Motion.flow) {
                                         hideFromContinueListening(book.id)
@@ -439,7 +423,7 @@ private struct WorkCard: View {
                 HStack(spacing: 6) {
                     statusBadge
                     if let remaining = progress?.estimatedTotalRemainingSeconds, pipelineController.isRunning(book.id) {
-                        Text("noch \(DurationFormatter.short(remaining))")
+                        Text(String(format: L("noch %@"), DurationFormatter.short(remaining)))
                             .flowFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -533,6 +517,14 @@ private struct FaceOutBook: View {
             .onHover { hovering = $0 }
             .onTapGesture(perform: onOpen)
             .contextMenu {
+                if book.status == .completed {
+                    Button {
+                        NotificationCenter.default.post(name: .openExport, object: book.id)
+                    } label: {
+                        Label(L("Teilen / Exportieren …"), systemImage: "square.and.arrow.up")
+                    }
+                    Divider()
+                }
                 if let onRemove {
                     Button(role: .destructive, action: onRemove) {
                         Label(L("Aus Weiterhören entfernen"), systemImage: "xmark.circle")

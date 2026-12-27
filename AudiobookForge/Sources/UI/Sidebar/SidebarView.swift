@@ -79,22 +79,8 @@ struct SidebarView: View {
         } message: {
             Text(chapterAudioResult ?? "")
         }
-        .alert(
-            "„\(bookToDelete?.title ?? "")“ löschen?",
-            isPresented: Binding(
-                get: { bookToDelete != nil },
-                set: { if !$0 { bookToDelete = nil } }
-            ),
-            presenting: bookToDelete
-        ) { book in
-            Button("Löschen", role: .destructive) {
-                deleteBook(book)
-            }
-            Button("Abbrechen", role: .cancel) {
-                bookToDelete = nil
-            }
-        } message: { book in
-            Text("Alle Projektdaten, Texte und Zwischen-Audiodateien werden unwiderruflich von der Festplatte gelöscht.")
+        .bookDeletionAlert(book: $bookToDelete) { deletedID in
+            if selection == .book(deletedID) { selection = nil }
         }
         .alert("Hörbuch umbenennen", isPresented: $showRenameBook) {
             TextField("Titel", text: $renameBookTitle)
@@ -501,6 +487,9 @@ struct SidebarView: View {
             }
             moveMenu(for: book)
             if book.status == .completed {
+                Button("Teilen / Exportieren …", systemImage: "square.and.arrow.up") {
+                    NotificationCenter.default.post(name: .openExport, object: book.id)
+                }
                 Button("Neu vertonen …", systemImage: "waveform.badge.mic") {
                     NotificationCenter.default.post(name: .openRevoice, object: book.id)
                 }
@@ -512,22 +501,6 @@ struct SidebarView: View {
             Divider()
             globalActions
         }
-    }
-
-    private func deleteBook(_ book: BookProject) {
-        pipelineController.cancelProcessing(bookID: book.id)
-        if playback.bookID == book.id { playback.close() }
-        libraryStore.remove(book)
-        ChapterAudioStore.removeChapterAudio(bookID: book.id)
-        let logsDir = AppPaths.applicationSupportDirectory.appendingPathComponent("logs", isDirectory: true)
-        if let logFiles = try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: nil) {
-            for file in logFiles where file.lastPathComponent.contains(book.id.uuidString) {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
-        libraryStore.flush()
-        if selection == .book(book.id) { selection = nil }
-        bookToDelete = nil
     }
 
     /// Right-click anywhere in the library sidebar: import or new folder.

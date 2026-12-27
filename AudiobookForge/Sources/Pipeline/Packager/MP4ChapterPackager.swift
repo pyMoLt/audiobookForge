@@ -21,13 +21,9 @@ struct MP4ChapterPackager: ChapterPackager {
         try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: workDir) }
 
-        onProgress("Ermittle Kapitellängen …")
-        // Mark names come from title+groupTitle ("Gruppe — Titel",
-        // shortened from 70 characters, deduplicated) — never the raw fields.
-        let markTitles = ChapterNaming.markTitles(for: ordered.map(\.chapter))
-        var chapterMarks: [(title: String, startMs: Int, endMs: Int)] = []
-        var cursorMs = 0
-        for (index, item) in ordered.enumerated() {
+        onProgress(L("Ermittle Kapitellängen …"))
+        var durationsMs: [Int] = []
+        for item in ordered {
             // The chapter's known duration wins over re-measuring the file:
             // after a restore-cut from the packaged M4B, AVAsset bookkeeping
             // differs from the original file by a couple of AAC priming
@@ -38,17 +34,26 @@ struct MP4ChapterPackager: ChapterPackager {
             } else {
                 durationSeconds = try await audioDurationSeconds(url: item.url)
             }
-            let durationMs = Int((durationSeconds * 1000).rounded())
-            chapterMarks.append((title: markTitles[index], startMs: cursorMs, endMs: cursorMs + durationMs))
-            cursorMs += durationMs
+            durationsMs.append(Int((durationSeconds * 1000).rounded()))
         }
+        let chapterMarks = ChapterNaming.marks(
+            for: ordered.map(\.chapter),
+            durationsMs: durationsMs,
+            bundleByGroup: settings.bundleM4BChaptersByGroup
+        )
 
         let concatListURL = workDir.appendingPathComponent("concat.txt")
         let concatContent = ordered.map { "file '\($0.url.path.replacingOccurrences(of: "'", with: "'\\''"))'" }.joined(separator: "\n")
         try concatContent.write(to: concatListURL, atomically: true, encoding: .utf8)
 
         let metadataURL = workDir.appendingPathComponent("ffmetadata.txt")
-        try buildFFMetadata(book: book, chapters: chapterMarks).write(to: metadataURL, atomically: true, encoding: .utf8)
+        try ChapterNaming.ffmetadata(
+            title: book.title,
+            author: book.author,
+            narratorLabel: book.narratorLabel,
+            sourceNote: book.sourceNote,
+            marks: chapterMarks
+        ).write(to: metadataURL, atomically: true, encoding: .utf8)
 
         let outputURL = outputDirectory.appendingPathComponent("\(sanitize(book.title)).\(format.fileExtension)")
         // mux into a staging file beside the target and swap it in only
@@ -58,7 +63,7 @@ struct MP4ChapterPackager: ChapterPackager {
         let stagingURL = outputDirectory.appendingPathComponent(".abf-staging-\(UUID().uuidString).\(format.fileExtension)")
         defer { try? FileManager.default.removeItem(at: stagingURL) }
 
-        onProgress("Muxe finale \(format.fileExtension.uppercased())-Datei …")
+        onProgress(String(format: L("Muxe finale %@-Datei …"), format.fileExtension.uppercased()))
 
         // Chapters now arrive pre-encoded as AAC (.m4a) matching the book's
         // settings, so the mux is a pure stream copy — no full re-read and
@@ -103,35 +108,6 @@ struct MP4ChapterPackager: ChapterPackager {
 
     private func audioDurationSeconds(url: URL) async throws -> Double {
         try await WaveFileInspector.durationSeconds(url: url)
-    }
-
-    private func buildFFMetadata(book: BookProject, chapters: [(title: String, startMs: Int, endMs: Int)]) -> String {
-        var lines = [";FFMETADATA1"]
-        lines.append("title=\(escape(book.title))")
-        if !book.author.isEmpty { lines.append("artist=\(escape(book.author))") }
-        lines.append("album=\(escape(book.title))")
-        if !book.narratorLabel.isEmpty { lines.append("composer=\(escape(book.narratorLabel))") }
-        if !book.sourceNote.isEmpty { lines.append("comment=\(escape(book.sourceNote))") }
-
-        for chapter in chapters {
-            lines.append("")
-            lines.append("[CHAPTER]")
-            lines.append("TIMEBASE=1/1000")
-            lines.append("START=\(chapter.startMs)")
-            lines.append("END=\(chapter.endMs)")
-            lines.append("title=\(escape(chapter.title))")
-        }
-
-        return lines.joined(separator: "\n") + "\n"
-    }
-
-    private func escape(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "=", with: "\\=")
-            .replacingOccurrences(of: ";", with: "\\;")
-            .replacingOccurrences(of: "#", with: "\\#")
-            .replacingOccurrences(of: "\n", with: "\\\n")
     }
 
     private func sanitize(_ name: String) -> String {

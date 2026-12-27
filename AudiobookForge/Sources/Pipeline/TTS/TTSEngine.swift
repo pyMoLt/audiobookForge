@@ -47,8 +47,8 @@ enum TTSEngineError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notReady(let reason): return "TTS-Engine ist nicht einsatzbereit: \(reason)"
-        case .processFailed(let reason): return "TTS-Erzeugung fehlgeschlagen: \(reason)"
+        case .notReady(let reason): return String(format: L("TTS-Engine ist nicht einsatzbereit: %@"), reason)
+        case .processFailed(let reason): return String(format: L("TTS-Erzeugung fehlgeschlagen: %@"), reason)
         }
     }
 }

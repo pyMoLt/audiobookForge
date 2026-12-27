@@ -9,9 +9,9 @@ import SwiftUI
 /// Coordinates are pixels of the art: a 320×104 band of the 320×180 room
 /// (rows 44…147), measured from the top left.
 enum DeskBannerArt {
-    static let size = CGSize(width: 320, height: 104)
-    /// The band's first row in the room.
-    static let top = 44
+    static let size = CGSize(width: 320, height: 98)
+    /// The band's first row in the room (compact vertical crop around the cat & desk).
+    static let top = 45
     static var aspect: CGFloat { size.width / size.height }
     /// The bookcase at the left edge; repeated to the left when the banner
     /// is wider than the art.
@@ -54,11 +54,11 @@ enum DeskBannerArt {
 
 /// Banner geometry for one width; pure so tests can check it.
 struct DeskBannerLayout: Equatable {
-    /// Art pixels are shown 1.5 or 2 points big (3 or 4 device pixels on
-    /// Retina) so the pixels stay crisp.
-    static let scales: [CGFloat] = [1.5, 2]
-    /// Width one pile of books takes on the desk, note included (art pixels).
-    static let pileArtWidth: CGFloat = 132
+    /// Compact, discreet art scales so the banner sits calmly above the bookcase
+    /// (~122 pt tall on desktop windows, ~98 pt narrow) while staying crisp.
+    static let scales: [CGFloat] = [1.0, 1.25]
+    /// Width one pile of books takes on the desk, note & quick-shelve arrow included (art pixels).
+    static let pileArtWidth: CGFloat = 148
     /// Fewer, bigger books: three to a pile.
     static let pileSize = 3
 

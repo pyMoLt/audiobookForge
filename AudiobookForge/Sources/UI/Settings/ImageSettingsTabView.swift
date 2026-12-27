@@ -4,6 +4,17 @@ import SwiftUI
 /// of a figure-heavy book is read aloud and how.
 struct ImageSettingsTabView: View {
     @Environment(SettingsStore.self) private var settingsStore
+    @State private var availableModels: [String] = []
+    @State private var isTesting = false
+    @State private var testResult: TestResult?
+    @State private var customAPIKeyInput = ""
+    @State private var customHasKey = CustomEndpointKeychain.hasVisionKey
+    @State private var customKeyError: String?
+
+    private enum TestResult {
+        case success(String)
+        case failure(String)
+    }
 
     var body: some View {
         @Bindable var store = settingsStore
@@ -19,10 +30,107 @@ struct ImageSettingsTabView: View {
                     PillPicker(selection: $store.settings.imageDescriptionScope,
                                options: ImageDescriptionScope.allCases.map { PillOption(value: $0, label: $0.displayName) })
                 }
-                PillRow(title: "Vision-Modell-ID", subtitle: "Leer = Zusammenfassungsmodell (z. B. Qwen VLM in oMLX)") {
-                    TextField("Modell-ID", text: $store.settings.llmVisionModelOverride)
+            }
+
+            PillSection("Vision-Endpunkt & Modell", footer: "Nutzt standardmäßig denselben Endpunkt wie KI & Zusammenfassung — oder wahlweise einen eigenen Server mit dediziertem Bildmodell.") {
+                PillRow(title: "Vision-Endpunkt") {
+                    SegmentedPills(
+                        selection: $store.settings.visionEndpointMode,
+                        options: VisionEndpointMode.allCases.map { PillOption(value: $0, label: $0.displayName, verbatim: true) }
+                    )
+                }
+
+                if store.settings.visionEndpointMode == .separate {
+                    PillRow(title: "Backend") {
+                        SegmentedPills(
+                            selection: $store.settings.visionProvider,
+                            options: LLMProviderID.allCases.map { PillOption(value: $0, label: $0.displayName, verbatim: true) }
+                        )
+                    }
+                    PillRow(
+                        title: "Server",
+                        subtitle: String(format: L("Basis-URL — Standard: %@"), store.settings.visionProvider.defaultBaseURL)
+                    ) {
+                        HStack(spacing: 8) {
+                            TextField(store.settings.visionProvider.defaultBaseURL, text: $store.settings.visionBaseURL)
+                                .textFieldStyle(.flow)
+                                .frame(width: 230)
+                            Button("Standard") {
+                                store.settings.visionBaseURL = store.settings.visionProvider.defaultBaseURL
+                                testVisionConnection()
+                            }
+                            .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
+                        }
+                    }
+                    if store.settings.visionProvider == .custom {
+                        PillRow(
+                            title: "API-Key",
+                            subtitle: customKeyError ?? (customHasKey ? L("Sicher im Schlüsselbund gespeichert") : L("Optional — wird im Schlüsselbund gespeichert"))
+                        ) {
+                            HStack(spacing: 8) {
+                                SecureField(customHasKey ? L("Neuen Key eingeben …") : "sk-…", text: $customAPIKeyInput)
+                                    .textFieldStyle(.flow)
+                                    .frame(width: 185)
+                                Button("Speichern") { saveCustomVisionAPIKey() }
+                                    .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
+                                    .disabled(customAPIKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                if customHasKey {
+                                    Button("Löschen") { deleteCustomVisionAPIKey() }
+                                        .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
+                                }
+                            }
+                        }
+                    } else {
+                        PillRow(title: "API-Key", subtitle: "Optional") {
+                            SecureField("—", text: $store.settings.visionAPIKey)
+                                .textFieldStyle(.flow)
+                                .frame(width: 230)
+                        }
+                    }
+                }
+
+                PillRow(
+                    title: "Vision-Modell",
+                    subtitle: visionModelSubtitle
+                ) {
+                    HStack(spacing: 8) {
+                        TextField(
+                            store.settings.visionEndpointMode == .sameAsLLM ? L("Wie Hauptmodell") : L("Modell-ID"),
+                            text: activeVisionModelBinding
+                        )
                         .textFieldStyle(.flow)
-                        .frame(width: 240)
+                        .frame(width: availableModels.isEmpty ? 230 : 175)
+                        if !availableModels.isEmpty {
+                            PillPicker(selection: activeVisionModelBinding, options: visionModelOptions, minWidth: 150)
+                        }
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    Button {
+                        testVisionConnection()
+                    } label: {
+                        if isTesting {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("Verbinden & Modelle abrufen", systemImage: "bolt.horizontal.circle")
+                        }
+                    }
+                    .buttonStyle(.flowProminent)
+                    .fixedSize()
+                    .disabled(isTesting)
+                    if case .success(let message) = testResult {
+                        StatusBadge(text: message, systemImage: "checkmark.circle.fill", tint: .green)
+                    }
+                }
+                .padding(.horizontal, 6)
+
+                if case .failure(let message) = testResult {
+                    Label(message, systemImage: "xmark.circle.fill")
+                        .flowFont(.caption, weight: .semibold)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
                 }
             }
 
@@ -80,6 +188,105 @@ struct ImageSettingsTabView: View {
                     PillRow(title: "Reine Verweise weglassen", subtitle: "„(S. 403)“, „(▶ Abb. 6.8)“") {
                         PillToggle(isOn: $store.settings.removeCrossReferences)
                     }
+                }
+            }
+        }
+        .onAppear {
+            customHasKey = CustomEndpointKeychain.hasVisionKey
+        }
+        .onChange(of: settingsStore.settings.visionEndpointMode) { _, _ in
+            availableModels = []
+            testResult = nil
+        }
+        .onChange(of: settingsStore.settings.visionProvider) { _, newProvider in
+            settingsStore.settings.visionBaseURL = newProvider.defaultBaseURL
+            availableModels = []
+            testResult = nil
+            customHasKey = CustomEndpointKeychain.hasVisionKey
+        }
+    }
+
+    private var visionModelSubtitle: String {
+        if settingsStore.settings.visionEndpointMode == .sameAsLLM {
+            return String(format: L("Nutzt %@ — leer verwendet das Hauptmodell"), settingsStore.settings.llmProvider.displayName)
+        }
+        return L("Frei eintippbar oder über „Verbinden & Modelle abrufen“ wählen")
+    }
+
+    private var activeVisionModelBinding: Binding<String> {
+        Binding(
+            get: {
+                settingsStore.settings.visionEndpointMode == .separate
+                    ? settingsStore.settings.visionModel
+                    : settingsStore.settings.activeProviderVisionModel
+            },
+            set: { newValue in
+                if settingsStore.settings.visionEndpointMode == .separate {
+                    settingsStore.settings.visionModel = newValue
+                } else {
+                    settingsStore.settings.activeProviderVisionModel = newValue
+                }
+            }
+        )
+    }
+
+    private var visionModelOptions: [PillOption<String>] {
+        var options: [PillOption<String>] = []
+        if settingsStore.settings.visionEndpointMode == .sameAsLLM {
+            options.append(PillOption(value: "", label: L("Wie Hauptmodell"), verbatim: true))
+        }
+        var ids = availableModels
+        let current = activeVisionModelBinding.wrappedValue
+        if !current.isEmpty && !ids.contains(current) { ids.insert(current, at: 0) }
+        options.append(contentsOf: ids.map { PillOption(value: $0, label: $0, verbatim: true) })
+        return options
+    }
+
+    private func saveCustomVisionAPIKey() {
+        do {
+            try CustomEndpointKeychain.saveVision(customAPIKeyInput)
+            customAPIKeyInput = ""
+            customHasKey = CustomEndpointKeychain.hasVisionKey
+            customKeyError = nil
+        } catch {
+            customKeyError = L("API-Key konnte nicht im Schlüsselbund gespeichert werden.")
+        }
+    }
+
+    private func deleteCustomVisionAPIKey() {
+        CustomEndpointKeychain.deleteVision()
+        customHasKey = false
+        customKeyError = nil
+    }
+
+    private func testVisionConnection() {
+        isTesting = true
+        testResult = nil
+        let snapshot = settingsStore.settings
+        let client = LLMClient.forVision(settings: snapshot)
+        Task {
+            let result: Result<[LLMModelInfo], Error>
+            do { result = .success(try await client.listModels()) } catch { result = .failure(error) }
+            await MainActor.run {
+                guard snapshot.visionEndpointMode == settingsStore.settings.visionEndpointMode,
+                      snapshot.effectiveVisionProvider == settingsStore.settings.effectiveVisionProvider else { return }
+                isTesting = false
+                switch result {
+                case .success(let models):
+                    availableModels = models.map(\.id).sorted()
+                    if settingsStore.settings.visionEndpointMode == .separate,
+                       settingsStore.settings.visionModel.isEmpty,
+                       let preferred = LLMClient.preferredModel(from: models.map(\.id), hint: "") {
+                        settingsStore.settings.visionModel = preferred
+                    }
+                    let chosen = settingsStore.settings.effectiveVisionModel
+                    if !chosen.isEmpty && !availableModels.contains(chosen) {
+                        testResult = .failure(String(format: L("Erreichbar, aber Modell „%@“ ist dort nicht verfügbar"), chosen))
+                    } else {
+                        testResult = .success(String(format: L("Erreichbar (%d Modell(e))"), models.count))
+                    }
+                case .failure(let error):
+                    testResult = .failure(error.localizedDescription)
                 }
             }
         }

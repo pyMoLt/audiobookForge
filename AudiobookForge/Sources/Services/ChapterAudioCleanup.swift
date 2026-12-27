@@ -60,7 +60,7 @@ enum ChapterAudioCleanup {
             chapterDurations: durations
         )
         guard verification.isVerified else {
-            messages.append("Verifikation der Ausgabe fehlgeschlagen — Kapitel-Audio wird NICHT gelöscht:")
+            messages.append(L("Verifikation der Ausgabe fehlgeschlagen — Kapitel-Audio wird NICHT gelöscht:"))
             messages.append(contentsOf: verification.problems.map { "  \($0)" })
             return Result(book: book, verified: false, freedBytes: 0, messages: messages)
         }
@@ -75,7 +75,7 @@ enum ChapterAudioCleanup {
         )
 
         if keepChapterAudio {
-            messages.append("Ausgabe verifiziert. Kapitel-Audio bleibt erhalten (Einstellung „Kapitel-Audio nach dem Verpacken behalten“).")
+            messages.append(L("Ausgabe verifiziert. Kapitel-Audio bleibt erhalten (Einstellung „Kapitel-Audio behalten“)."))
             return Result(book: book, verified: true, freedBytes: 0, messages: messages)
         }
 
@@ -85,7 +85,7 @@ enum ChapterAudioCleanup {
             // audioStatus stays .ready — playback runs from the packaged file.
         }
         ChapterAudioStore.removeChapterAudio(bookID: book.id, root: chapterAudioRoot)
-        messages.append("Ausgabe verifiziert. Kapitel-Audio gelöscht — \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)) freigegeben. Wiedergabe läuft aus \(packagedURL.lastPathComponent).")
+        messages.append(String(format: L("Ausgabe verifiziert. Kapitel-Audio gelöscht — %@ freigegeben. Wiedergabe läuft aus %@."), ByteCountFormatter.string(fromByteCount: freed, countStyle: .file), packagedURL.lastPathComponent))
         return Result(book: book, verified: true, freedBytes: freed, messages: messages)
     }
 
@@ -124,16 +124,16 @@ enum ChapterAudioCleanup {
             let durationOK = await PackagedAudioVerifier.verifyChapterFile(url: exported, expectedDurationSeconds: expected)
             if !(readable && durationOK) {
                 allVerified = false
-                messages.append("Exportierte Kapiteldatei nicht verifiziert: \(exported.lastPathComponent)")
+                messages.append(String(format: L("Exportierte Kapiteldatei nicht verifiziert: %@"), exported.lastPathComponent))
             }
         }
         guard allVerified else {
-            messages.insert("Verifikation der MP3-Kapiteldateien fehlgeschlagen — Kapitel-Audio wird NICHT gelöscht.", at: 0)
+            messages.insert(L("Verifikation der MP3-Kapiteldateien fehlgeschlagen — Kapitel-Audio wird NICHT gelöscht."), at: 0)
             return Result(book: book, verified: false, freedBytes: 0, messages: messages)
         }
 
         if keepChapterAudio {
-            messages.append("MP3-Kapiteldateien verifiziert. Kapitel-Audio bleibt erhalten (Einstellung „Kapitel-Audio nach dem Verpacken behalten“).")
+            messages.append(L("MP3-Kapiteldateien verifiziert. Kapitel-Audio bleibt erhalten (Einstellung „Kapitel-Audio behalten“)."))
             return Result(book: book, verified: true, freedBytes: 0, messages: messages)
         }
 
@@ -145,7 +145,7 @@ enum ChapterAudioCleanup {
             book.chapters[index].audioFileURL = exported
         }
         ChapterAudioStore.removeChapterAudio(bookID: book.id, root: chapterAudioRoot)
-        messages.append("MP3-Kapiteldateien verifiziert. Zwischenspeicher gelöscht — \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)) freigegeben. Wiedergabe läuft aus den exportierten Dateien.")
+        messages.append(String(format: L("MP3-Kapiteldateien verifiziert. Zwischenspeicher gelöscht — %@ freigegeben. Wiedergabe läuft aus den exportierten Dateien."), ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)))
         return Result(book: book, verified: true, freedBytes: freed, messages: messages)
     }
 

@@ -63,7 +63,7 @@ struct MP3ChapterPackager: ChapterPackager {
                 continue
             }
 
-            onProgress("Kodiere Kapitel \(trackNumber)/\(totalCount): \(markTitle)")
+            onProgress(String(format: L("Kodiere Kapitel %d/%d: %@"), trackNumber, totalCount, markTitle))
 
             var arguments = ["-y", "-i", item.url.path]
             if alreadyMP3 {
@@ -76,15 +76,18 @@ struct MP3ChapterPackager: ChapterPackager {
                 "-metadata", "album=\(book.title)",
                 "-metadata", "artist=\(book.author.isEmpty ? "Unbekannt" : book.author)",
                 "-metadata", "track=\(trackNumber)/\(totalCount)",
-                destination.path,
             ]
+            if let group = item.chapter.groupTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !group.isEmpty {
+                arguments += ["-metadata", "grouping=\(group)"]
+            }
+            arguments.append(destination.path)
             try await FFmpegRunner.run(executable: ffmpeg, arguments: arguments)
         }
         } catch {
             undoMoves()
             throw error
         }
-        if !moved.isEmpty { onProgress("\(moved.count) Kapitel ohne erneutes Schreiben übernommen (verschoben).") }
+        if !moved.isEmpty { onProgress(String(format: L("%d Kapitel ohne erneutes Schreiben übernommen."), moved.count)) }
 
         // All chapters encoded: replace the old files, then drop old track
         // files this book no longer has (renamed/removed chapters).

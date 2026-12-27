@@ -206,26 +206,26 @@ final class ShelfWallTests: XCTestCase {
         XCTAssertEqual(odd.steps.dropFirst().first?.act, .stretch, "rounds alternate grooming and stretching")
     }
 
-    /// Desk banner: art pixels shown 1.5 or 2 pt big (crisp), the cat
+    /// Desk banner: compact art pixels (1.0 or 1.25 pt), the cat
     /// (right side) stays in view, wide windows get extra bookcases on the
     /// left, and the desk holds whole piles only.
     func testDeskBannerLayout() {
-        let fitting = DeskBannerLayout(width: 640)
-        XCTAssertEqual(fitting.scale, 2)
-        XCTAssertEqual(fitting.height, DeskBannerArt.size.height * 2)
+        let fitting = DeskBannerLayout(width: 400)
+        XCTAssertEqual(fitting.scale, 1.25)
+        XCTAssertEqual(fitting.height, DeskBannerArt.size.height * 1.25)
         XCTAssertEqual(fitting.artX, 0, accuracy: 0.01, "art fits exactly")
 
         let wide = DeskBannerLayout(width: 1400)
-        XCTAssertEqual(wide.scale, 2)
+        XCTAssertEqual(wide.scale, 1.25)
         XCTAssertGreaterThan(wide.artX, 0, "room on the left for repeated bookcases")
         XCTAssertGreaterThan(wide.pilesFit, fitting.pilesFit)
 
-        let narrow = DeskBannerLayout(width: 400)
-        XCTAssertEqual(narrow.scale, 1.5)
+        let narrow = DeskBannerLayout(width: 300)
+        XCTAssertEqual(narrow.scale, 1.0)
         XCTAssertLessThan(narrow.artX, 0, "the left of the art is cut off")
         let cat = narrow.rect(DeskBannerArt.cat)
         XCTAssertGreaterThanOrEqual(cat.minX, 0, "the cat stays in view")
-        XCTAssertLessThanOrEqual(cat.maxX, 400.5)
+        XCTAssertLessThanOrEqual(cat.maxX, 300.5)
         XCTAssertEqual(narrow.pilesFit, 1, "at least one pile")
 
         XCTAssertEqual(fitting.visibleBooks(of: 3), 3)

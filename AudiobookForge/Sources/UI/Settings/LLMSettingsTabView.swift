@@ -145,7 +145,7 @@ struct LLMSettingsTabView: View {
                             .frame(width: 230)
                     }
                 }
-                PillRow(title: "Modell", subtitle: selectedModelInfo?.contextWindow.map { "Kontextfenster: \($0) Tokens" } ?? "Frei eintippbar oder über „Modelle abrufen“ wählen") {
+                PillRow(title: "Modell", subtitle: selectedModelInfo?.contextWindow.map { String(format: L("Kontextfenster: %d Tokens"), $0) } ?? L("Frei eintippbar oder über „Verbinden & Modelle abrufen“ wählen")) {
                     HStack(spacing: 8) {
                         TextField("Modell-ID", text: activeModelBinding)
                             .textFieldStyle(.flow)
@@ -153,6 +153,28 @@ struct LLMSettingsTabView: View {
                         if !availableModels.isEmpty {
                             PillPicker(selection: activeModelBinding, options: modelOptions, minWidth: 150)
                         }
+                    }
+                }
+                if settingsStore.settings.visionEndpointMode == .sameAsLLM {
+                    PillRow(title: "Vision-Modell", subtitle: L("Optional — leer nutzt das Hauptmodell")) {
+                        HStack(spacing: 8) {
+                            TextField(L("Wie Hauptmodell"), text: activeVisionModelBinding)
+                                .textFieldStyle(.flow)
+                                .frame(width: availableModels.isEmpty ? 230 : 175)
+                            if !availableModels.isEmpty {
+                                PillPicker(selection: activeVisionModelBinding, options: visionModelOptions, minWidth: 150)
+                            }
+                        }
+                    }
+                } else {
+                    PillRow(
+                        title: "Vision-Modell",
+                        subtitle: String(format: L("Eigener Endpunkt aktiv (%@)"), settingsStore.settings.visionProvider.displayName)
+                    ) {
+                        Button(L("In Bilder öffnen")) {
+                            NotificationCenter.default.post(name: .openSettingsPane, object: SettingsPane.images.rawValue)
+                        }
+                        .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
                     }
                 }
                 HStack(spacing: 12) {
@@ -175,7 +197,7 @@ struct LLMSettingsTabView: View {
                 .padding(.horizontal, 6)
                 // Below the button and in as many lines as it needs: a badge never breaks and would squeeze the button.
                 if case .failure(let message) = testResult {
-                    Label(L(message), systemImage: "xmark.circle.fill")
+                    Label(message, systemImage: "xmark.circle.fill")
                         .flowFont(.caption, weight: .semibold)
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
@@ -206,7 +228,7 @@ struct LLMSettingsTabView: View {
 
             AdvancedSection(
                 "Erweitert",
-                subtitle: "Thinking-Details (preserve_thinking, Reasoning-Tiefe), Sampling, Timeouts, KI-Gliederung & oMLX",
+                subtitle: "Thinking-Details (preserve_thinking, Reasoning-Tiefe), Sampling, Timeouts, KI-Gliederung & lokale Server",
                 systemImage: "slider.horizontal.3"
             ) {
                 PillSection("Thinking & Chat-Template", footer: thinkingExplanation) {
@@ -230,16 +252,6 @@ struct LLMSettingsTabView: View {
                 }
 
                 PillSection("Sampling (Global / Profil)", footer: "Nicht überschriebene Werte werden nicht gesendet — der Server nutzt sein Modell-Preset. Qwen 3/4 Instruct (No-Think) empfiehlt Temperatur 0.7, Top P 0.80, Top K 20 und Presence Penalty 1.5.") {
-                    ForEach(serverPreset?.warnings ?? [], id: \.self) { warning in
-                        Label(String(localized: "oMLX-Preset: \(warning)"), systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange).flowFont(.caption)
-                            .padding(.horizontal, 6)
-                    }
-                    if settingsStore.settings.llmProvider == .omlx {
-                        PillRow(title: "Offensichtlich falsche Server-Presets korrigieren (z. B. Top P 95 → 0.95)") {
-                            PillToggle(isOn: $store.settings.correctImplausibleServerPresets)
-                        }
-                    }
                     OptionalDoubleRow(title: "Top P", value: generationBinding(\.topP), serverValue: serverPreset?.topP, range: 0.05...1, step: 0.01)
                     OptionalIntRow(title: "Top K", value: generationBinding(\.topK), serverValue: serverPreset?.topK, range: 1...200, step: 1)
                     OptionalDoubleRow(title: "Min P", value: generationBinding(\.minP), serverValue: serverPreset?.minP, range: 0...1, step: 0.01)
@@ -292,12 +304,31 @@ struct LLMSettingsTabView: View {
                 }
 
                 if settingsStore.settings.llmProvider == .omlx {
-                    PillSection("oMLX-Server") {
-                        PillRow(title: "Bei Bedarf automatisch starten", subtitle: "`omlx start`, falls der Server vor einem KI-Durchlauf nicht läuft.") {
+                    PillSection(
+                        "Lokaler Server (oMLX)",
+                        footer: OMLXLifecycleManager.isCLIAvailable
+                            ? nil
+                            : "Die oMLX-CLI (`omlx`) wurde nicht gefunden. Installiere oMLX, um den automatischen Start/Stopp zu nutzen."
+                    ) {
+                        PillRow(title: "Bei Bedarf automatisch starten", subtitle: "`omlx start`, falls der Server vor einem KI- oder Bildpass nicht läuft.") {
                             PillToggle(isOn: $store.settings.autoStartOMLX)
                         }
-                        PillRow(title: "Nach KI-Phasen beenden", subtitle: "Gibt vor dem Einsprechen ~20 GB Speicher frei (`omlx stop`).") {
+                        PillRow(title: "Nach KI-Phasen beenden", subtitle: "Gibt vor dem Vorlesen belegten Arbeitsspeicher frei (`omlx stop`).") {
                             PillToggle(isOn: $store.settings.autoUnloadOMLXAfterPass)
+                        }
+                    }
+                } else if settingsStore.settings.llmProvider == .lmStudio {
+                    PillSection(
+                        "Lokaler Server (LM Studio)",
+                        footer: LMStudioLifecycleManager.isCLIAvailable
+                            ? nil
+                            : "Die LM-Studio-CLI (`lms`) wurde nicht gefunden. Aktiviere sie einmalig in LM Studio unter Developer → CLI."
+                    ) {
+                        PillRow(title: "Bei Bedarf automatisch starten", subtitle: "`lms server start`, falls der Server vor einem KI- oder Bildpass nicht läuft.") {
+                            PillToggle(isOn: $store.settings.autoStartLMStudio)
+                        }
+                        PillRow(title: "Nach KI-Phasen entladen & stoppen", subtitle: "Entlädt Modelle (`lms unload --all`) und stoppt den Server vor dem Vorlesen.") {
+                            PillToggle(isOn: $store.settings.autoUnloadLMStudioAfterPass)
                         }
                     }
                 }
@@ -478,7 +509,7 @@ struct LLMSettingsTabView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(current.name).flowFont(.callout, weight: .semibold)
-                                StatusBadge(text: "Schema: \(current.schemaPattern)", tint: matchesActive ? .accentColor : .secondary)
+                                StatusBadge(text: String(format: L("Schema: %@"), current.schemaPattern), tint: matchesActive ? .accentColor : .secondary)
                                 if matchesActive {
                                     StatusBadge(text: L("Aktiv"), systemImage: "checkmark.circle.fill", tint: .green)
                                 }
@@ -593,6 +624,22 @@ struct LLMSettingsTabView: View {
         let current = settingsStore.settings.activeLLMModel
         if !current.isEmpty && !ids.contains(current) { ids.insert(current, at: 0) }
         return ids.map { PillOption(value: $0, label: $0, verbatim: true) }
+    }
+
+    private var visionModelOptions: [PillOption<String>] {
+        var options: [PillOption<String>] = [PillOption(value: "", label: L("Wie Hauptmodell"), verbatim: true)]
+        var ids = availableModels
+        let current = settingsStore.settings.activeProviderVisionModel
+        if !current.isEmpty && !ids.contains(current) { ids.insert(current, at: 0) }
+        options.append(contentsOf: ids.map { PillOption(value: $0, label: $0, verbatim: true) })
+        return options
+    }
+
+    private var activeVisionModelBinding: Binding<String> {
+        Binding(
+            get: { settingsStore.settings.activeProviderVisionModel },
+            set: { settingsStore.settings.activeProviderVisionModel = $0 }
+        )
     }
 
     private var selectedModelInfo: LLMModelInfo? {
@@ -724,9 +771,9 @@ struct LLMSettingsTabView: View {
                         settingsStore.settings.activeLLMModel = preferred
                     }
                     if !settingsStore.settings.activeLLMModel.isEmpty && !availableModels.contains(settingsStore.settings.activeLLMModel) {
-                        testResult = .failure("Erreichbar, aber Modell „\(settingsStore.settings.activeLLMModel)“ ist dort nicht verfügbar")
+                        testResult = .failure(String(format: L("Erreichbar, aber Modell „%@“ ist dort nicht verfügbar"), settingsStore.settings.activeLLMModel))
                     } else {
-                        testResult = .success("Erreichbar (\(models.count) Modell(e))")
+                        testResult = .success(String(format: L("Erreichbar (%d Modell(e))"), models.count))
                     }
                 case .failure(let error):
                     testResult = .failure(error.localizedDescription)

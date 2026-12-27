@@ -351,30 +351,40 @@ struct PDFExtractor: DocumentExtractor {
 
         struct Entry {
             let title: String
+            let groupTitle: String?
             let pageIndex: Int
             let point: CGPoint
         }
 
         var entries: [Entry] = []
-        func walk(_ outline: PDFOutline) {
+        func walk(_ outline: PDFOutline, depth: Int, topGroup: String?) {
             for i in 0..<outline.numberOfChildren {
                 guard let child = outline.child(at: i) else { continue }
-                if let destination = child.destination, let destPage = destination.page, let label = child.label {
-                    let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !PDFFrontMatterFilter.isJunkOutlineLabel(trimmedLabel) {
-                        let pageIndex = document.index(for: destPage)
-                        entries.append(Entry(title: trimmedLabel, pageIndex: pageIndex, point: destination.point))
-                    }
+                let trimmedLabel = (child.label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let isValidLabel = !trimmedLabel.isEmpty && !PDFFrontMatterFilter.isJunkOutlineLabel(trimmedLabel)
+                let hasSubEntries = child.numberOfChildren > 0
+                // Top-level outline nodes that hold sub-entries act as collapsible Oberkapitel
+                // for themselves and all nested descendants.
+                let effectiveGroup: String?
+                if depth == 0 {
+                    effectiveGroup = (hasSubEntries && isValidLabel) ? trimmedLabel : nil
+                } else {
+                    effectiveGroup = topGroup
                 }
-                // Recurse into nested bookmarks too (a "Part"/"Chapter" tree),
-                // flattened into one chapter list — over-fragmentation from
-                // deep nesting is cleaned up afterwards by the minimum-length
-                // merge pass, which is more robust than guessing which
-                // outline depth is "the right one" up front.
-                walk(child)
+
+                if let destination = child.destination, let destPage = destination.page, isValidLabel {
+                    let pageIndex = document.index(for: destPage)
+                    entries.append(Entry(
+                        title: trimmedLabel,
+                        groupTitle: effectiveGroup,
+                        pageIndex: pageIndex,
+                        point: destination.point
+                    ))
+                }
+                walk(child, depth: depth + 1, topGroup: effectiveGroup ?? topGroup)
             }
         }
-        walk(root)
+        walk(root, depth: 0, topGroup: nil)
         guard !entries.isEmpty else { return nil }
 
         let globalLines: [GlobalLine] = pageLines.enumerated().flatMap { pageIndex, lines in
@@ -384,10 +394,10 @@ struct PDFExtractor: DocumentExtractor {
 
         // Resolve each outline entry to the closest matching line, globally
         // ordered — this is what lets two entries share a page correctly.
-        var resolved: [(title: String, globalIndex: Int)] = []
+        var resolved: [(title: String, groupTitle: String?, globalIndex: Int)] = []
         for entry in entries {
             guard let globalIndex = closestGlobalLineIndex(pageIndex: entry.pageIndex, point: entry.point, label: entry.title, globalLines: globalLines) else { continue }
-            resolved.append((entry.title, globalIndex))
+            resolved.append((entry.title, entry.groupTitle, globalIndex))
         }
         guard !resolved.isEmpty else { return nil }
         resolved.sort { $0.globalIndex < $1.globalIndex }
@@ -398,7 +408,11 @@ struct PDFExtractor: DocumentExtractor {
             guard endIndex > entry.globalIndex else { continue }
             let text = PDFColumnTextExtractor.joinedText(globalLines[entry.globalIndex..<endIndex].map(\.line)).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { continue }
-            chapters.append(ExtractedChapter(title: entry.title.isEmpty ? "Kapitel \(index + 1)" : entry.title, text: text))
+            chapters.append(ExtractedChapter(
+                title: entry.title.isEmpty ? "Kapitel \(index + 1)" : entry.title,
+                text: text,
+                groupTitle: entry.groupTitle
+            ))
         }
 
         return chapters

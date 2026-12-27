@@ -19,11 +19,11 @@ struct SettingsView: View {
     static let settingsBuckets: [(name: String, fields: [String])] = [
         ("Stimmen", ["defaultVoiceDE", "defaultVoiceEN", "defaultVoicesByLanguage", "preferredCloneEngine", "voicePreviewSentenceCount", "voicePreviewMaxCharacters", "autoSelectEngineByLanguage", "ttsEngine", "phononVoice", "pocketVoice", "kokoroVoice", "piperVoice", "kokoroGermanVoice", "supertonicVoice", "mlxAudioVoices"]),
         ("Sprechfluss", ["sentencePauseMs", "paragraphPauseMs", "headingPauseMs", "listItemPauseMs", "figurePauseMs", "chapterLeadInMs", "chapterTailMs", "pauseJitterPercent", "naturalPauseRhythm", "pauseVariationMs", "kokoroSpeed", "kokoroGermanSpeed", "kokoroThorstenSpeed", "piperSpeed", "piperNoiseScale", "piperNoiseW", "supertonicSpeed", "supertonicPauseSeconds", "phononSpeed", "phononTemperature", "pocketTemperature", "phononEnglish31m", "phononRefinementSteps", "pocketHighQuality", "supertonicSteps", "supertonicChunkCharacters", "omniVoiceSteps"]),
-        ("Ausgabe", ["defaultOutputFormat", "outputBaseFolderPath", "outputFolderTemplate", "mp3Quality", "aacBitrateKbps", "loudnessNormalizationEnabled", "loudnessMode", "audioEnhancementEnabled", "audioDefaultsRevision", "loudnessTargetLUFS", "loudnessTruePeakDB", "loudnessRangeLU", "keepChapterAudioAfterPackaging"]),
+        ("Ausgabe", ["defaultOutputFormat", "outputBaseFolderPath", "outputFolderTemplate", "mp3Quality", "aacBitrateKbps", "loudnessNormalizationEnabled", "loudnessMode", "audioEnhancementEnabled", "audioDefaultsRevision", "loudnessTargetLUFS", "loudnessTruePeakDB", "loudnessRangeLU", "keepChapterAudioAfterPackaging", "bundleM4BChaptersByGroup"]),
         ("Textaufbereitung", ["stripRecurringHeadersFooters", "includeFootnotes", "minimumChapterCharacters", "targetChapterCharacters", "excludeBackMatterSections", "defaultDocumentType", "bookTuning", "paperTuning", "reportTuning", "autoSplitEnabled", "autoSplitTargetCharacters", "boxLabelHandling", "speakHeadingNumbers"]),
-        ("KI & Zusammenfassung", ["llmProvider", "llmBaseURL", "llmAPIKey", "llmModel", "omlxBaseURL", "omlxAPIKey", "omlxModel", "customLLMBaseURL", "customLLMModel", "omlxGeneration", "lmStudioGeneration", "customLLMGeneration", "llmPerModelGeneration", "llmModelProfiles", "llmSchemaOptOutModels", "llmContextLimitTokens", "llmRequestTimeoutSeconds", "llmConnectionTimeoutSeconds", "correctImplausibleServerPresets", "autoStartOMLX", "autoUnloadOMLXAfterPass", "promptTemplates", "summarizationChunkCharacterBudget", "aiChapterMaxCharacters", "minAIChapterCharacters", "aiChapterContinuityEnabled", "summarizationBatchTolerance"]),
-        ("Bilder", ["llmVisionTimeoutSeconds", "llmVisionThinkingMode", "llmVisionModelOverride", "describeImagesWithVisionModel", "minimumImageDimensionForVisionPass", "imageDescriptionScope", "minimumImageAreaPercent", "minimumImageKilobytes", "maximumImageAspectRatio", "detectVectorFigures", "removeFigureLabelText", "keepFigureCaptions", "removeCrossReferences", "imageDescriptionLabel"]),
-        ("Erscheinungsbild", ["appearanceMode", "textSizeStep", "accent", "glassIntensity", "motionMode", "flowBackgroundEnabled", "sidebarGrouping", "appLanguage", "soundEffectsEnabled", "owlPostEnabled", "loadingQuipsEnabled", "lesserDogEnabled", "pixelMode", "unlockedAchievements", "dogPets"]),
+        ("KI & Zusammenfassung", ["llmProvider", "llmBaseURL", "llmAPIKey", "llmModel", "omlxBaseURL", "omlxAPIKey", "omlxModel", "customLLMBaseURL", "customLLMModel", "omlxVisionModel", "lmStudioVisionModel", "customLLMVisionModel", "omlxGeneration", "lmStudioGeneration", "customLLMGeneration", "llmPerModelGeneration", "llmModelProfiles", "llmSchemaOptOutModels", "llmContextLimitTokens", "llmRequestTimeoutSeconds", "llmConnectionTimeoutSeconds", "autoStartOMLX", "autoUnloadOMLXAfterPass", "autoStartLMStudio", "autoUnloadLMStudioAfterPass", "promptTemplates", "summarizationChunkCharacterBudget", "aiChapterMaxCharacters", "minAIChapterCharacters", "aiChapterContinuityEnabled", "summarizationBatchTolerance"]),
+        ("Bilder", ["llmVisionTimeoutSeconds", "llmVisionThinkingMode", "visionEndpointMode", "visionProvider", "visionBaseURL", "visionAPIKey", "visionModel", "describeImagesWithVisionModel", "minimumImageDimensionForVisionPass", "imageDescriptionScope", "minimumImageAreaPercent", "minimumImageKilobytes", "maximumImageAspectRatio", "detectVectorFigures", "removeFigureLabelText", "keepFigureCaptions", "removeCrossReferences", "imageDescriptionLabel"]),
+        ("Erscheinungsbild", ["appearanceMode", "textSizeStep", "accent", "glassIntensity", "motionMode", "flowBackgroundEnabled", "sidebarGrouping", "appLanguage", "soundEffectsEnabled", "owlPostEnabled", "loadingQuipsEnabled", "lesserDogEnabled", "trenchRunEnabled", "pixelMode", "unlockedAchievements", "dogPets"]),
         ("Engines & Downloads", []),
         ("Leistung", ["powerModeOnAdapter", "powerModeOnBattery", "ttsParallelWorkers", "ttsWorkersByEngine", "v5SpeedDefaultsRevision", "omlxParallelRequests", "lmStudioParallelRequests", "customLLMParallelRequests", "visionParallelRequests", "ramWatchdog", "ramWatchdogEnabled", "ramWatchdogAuto", "ramWatchdogManualLimitGB", "speicher"]),
         ("Diagnose", ["dependencyPathOverrides", "kokoroModelRepo"]),
@@ -612,9 +612,9 @@ private struct VoicesSettingsPane: View {
                 PillRow(title: "Eigene Stimme hinzufügen", subtitle: "Aufnehmen, Audiodatei importieren oder per Text beschreiben.") {
                     HStack(spacing: 8) {
                         Button("Aufnehmen / Import …") { addOwnVoiceMode = .record }
-                            .buttonStyle(.flowSecondary)
+                            .buttonStyle(FlowButtonStyle(variant: .secondary, size: .regular))
                         Button("Beschreiben …") { addOwnVoiceMode = .describe }
-                            .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
+                            .buttonStyle(FlowButtonStyle(variant: .secondary, size: .regular))
                     }
                 }
             }
@@ -791,293 +791,6 @@ private struct DefaultVoiceCard: View {
     }
 }
 
-/// Structured pill-card popover replacing the flat native "Change" menu:
-/// groups recommended voices by engine (showing speed tier + exact license per
-/// engine, quality stars, gender, and inline preview) plus own voices at top.
-private struct VoiceQuickPickerPopover: View {
-    @Binding var selectedVoice: VoiceID
-    let languageCode: String?
-    var onOpenGallery: () -> Void
-    var onDismiss: () -> Void
-
-    @Environment(SettingsStore.self) private var settingsStore
-    @Environment(\.flowAccent) private var accent
-    @StateObject private var preview = VoicePreviewPlayer()
-    @State private var searchText = ""
-    @State private var activeLanguage: String = "de"
-
-    private var effectiveLanguage: String { languageCode ?? activeLanguage }
-
-    private var matchingClones: [VoiceClone] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return VoiceCloneStore.shared.clones().filter { clone in
-            String(clone.languageCode.prefix(2)) == effectiveLanguage
-                && (q.isEmpty || clone.name.lowercased().contains(q))
-        }
-    }
-
-    private var groupedVoices: [(engine: TTSEngineID, voices: [VoiceProfile])] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let pool = VoiceCatalog.profiles(language: effectiveLanguage).filter { profile in
-            let featuredOrActive = profile.featured || profile.id == selectedVoice || !q.isEmpty
-            guard featuredOrActive else { return false }
-            guard !q.isEmpty else { return true }
-            return profile.displayName.lowercased().contains(q)
-                || profile.id.engine.shortName.lowercased().contains(q)
-                || profile.id.engine.shortLicense.lowercased().contains(q)
-                || profile.gender.label.lowercased().contains(q)
-        }
-        let grouped = Dictionary(grouping: pool, by: { $0.id.engine })
-        return grouped.keys
-            .sorted { ($0.speedRank, $0.shortName) < ($1.speedRank, $1.shortName) }
-            .compactMap { engine in
-                guard let list = grouped[engine], !list.isEmpty else { return nil }
-                let sorted = list.sorted { (-$0.quality.points, $0.displayName) < (-$1.quality.points, $1.displayName) }
-                return (engine: engine, voices: sorted)
-            }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .appFont(size: 12)
-                TextField(L("Stimme oder Engine suchen …"), text: $searchText)
-                    .textFieldStyle(.plain)
-                    .flowFont(.callout)
-                if !searchText.isEmpty {
-                    Button { searchText = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(Capsule().fill(Color.primary.opacity(0.06)))
-
-            if languageCode == nil {
-                SegmentedPills(
-                    selection: $activeLanguage,
-                    options: VoiceCatalog.galleryLanguages.map {
-                        PillOption(value: $0, label: $0.uppercased(), verbatim: true)
-                    },
-                    size: .small
-                )
-            }
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !matchingClones.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(L("Eigene Stimmen"))
-                                .flowFont(.caption, weight: .semibold)
-                                .foregroundStyle(.tint)
-                                .textCase(.uppercase)
-                                .tracking(0.6)
-                                .padding(.horizontal, 4)
-
-                            ForEach(matchingClones) { clone in
-                                clonePill(clone)
-                            }
-                        }
-                    }
-
-                    ForEach(groupedVoices, id: \.engine) { group in
-                        VStack(alignment: .leading, spacing: 6) {
-                            engineHeader(group.engine)
-                            ForEach(group.voices) { profile in
-                                voicePill(profile)
-                            }
-                        }
-                    }
-
-                    if groupedVoices.isEmpty && matchingClones.isEmpty {
-                        Text(L("Keine passende Stimme gefunden."))
-                            .flowFont(.callout)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.vertical, 20)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .frame(maxHeight: 380)
-
-            Divider()
-
-            Button(action: onOpenGallery) {
-                HStack {
-                    Label(L("Alle Stimmen in der Galerie …"), systemImage: "square.grid.2x2")
-                        .flowFont(.callout, weight: .semibold)
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .appFont(size: 10, weight: .semibold)
-                }
-                .foregroundStyle(.tint)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Capsule().fill(accent.color.opacity(0.11)))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(14)
-        .frame(width: 360)
-        .onAppear {
-            if let code = languageCode { activeLanguage = code }
-        }
-        .onDisappear { preview.stop() }
-    }
-
-    private func engineHeader(_ engine: TTSEngineID) -> some View {
-        let speed = VoiceSpeed.forEngine(engine)
-        return HStack(spacing: 6) {
-            Text(verbatim: engine.shortName)
-                .flowFont(.caption, weight: .bold)
-                .foregroundStyle(.primary)
-            HStack(spacing: 3) {
-                Image(systemName: speed.systemImage)
-                    .appFont(size: 9)
-                Text(speed.label)
-                    .appFont(size: 9.5, weight: .medium)
-            }
-            .foregroundStyle(.tint)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(accent.color.opacity(0.11)))
-            .help(speed.detail)
-            Spacer(minLength: 4)
-            Text(verbatim: engine.shortLicense)
-                .appFont(size: 9.5, weight: .regular)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func voicePill(_ profile: VoiceProfile) -> some View {
-        let isSelected = profile.id == selectedVoice
-        let isBusy = preview.currentVoiceID == profile.id && (preview.isPlaying || preview.isGenerating)
-        return HStack(spacing: 10) {
-            Button {
-                let settings = settingsStore.settings
-                preview.toggle(text: profile.sampleText, engineID: profile.id.engine, voice: profile.id.voice,
-                               speed: settings.defaultSpeed(for: profile.id.engine), settings: settings)
-            } label: {
-                Image(systemName: isBusy ? "stop.fill" : "play.fill")
-                    .appFont(size: 10, weight: .bold)
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(Color.primary.opacity(0.08)))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help(L("Hörprobe"))
-
-            Button {
-                selectedVoice = profile.id
-                onDismiss()
-            } label: {
-                HStack(spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Text(profile.displayName)
-                                .flowFont(.callout, weight: isSelected ? .semibold : .medium)
-                                .foregroundStyle(.primary)
-                            Text(String(repeating: "★", count: profile.quality.points) + String(repeating: "☆", count: max(0, 3 - profile.quality.points)))
-                                .appFont(size: 9.5)
-                                .foregroundStyle(.orange)
-                        }
-                        HStack(spacing: 5) {
-                            Text(profile.gender.label)
-                                .appFont(size: 10)
-                                .foregroundStyle(.secondary)
-                            if let tag = profile.tags.first {
-                                Text(verbatim: "· \(L(tag))")
-                                    .appFont(size: 10)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    if isSelected {
-                        Image(systemName: "checkmark")
-                            .appFont(size: 11, weight: .bold)
-                            .foregroundStyle(.tint)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? accent.color.opacity(0.13) : Color.primary.opacity(0.04))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isSelected ? accent.color.opacity(0.55) : Color.clear, lineWidth: 1.1)
-        )
-    }
-
-    private func clonePill(_ clone: VoiceClone) -> some View {
-        let engine = clone.effectiveEngine(fallback: settingsStore.settings.preferredCloneEngine)
-        let id = VoiceCloneStore.voiceID(for: clone, engine: engine)
-        let isSelected = id == selectedVoice
-        let isBusy = preview.currentVoiceID == id && (preview.isPlaying || preview.isGenerating)
-        return HStack(spacing: 10) {
-            Button {
-                preview.toggle(text: VoiceCatalog.sample(for: clone.languageCode), engineID: engine, voice: id.voice,
-                               speed: 1.0, settings: settingsStore.settings)
-            } label: {
-                Image(systemName: isBusy ? "stop.fill" : "play.fill")
-                    .appFont(size: 10, weight: .bold)
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(Color.primary.opacity(0.08)))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help(L("Hörprobe"))
-
-            Button {
-                selectedVoice = id
-                onDismiss()
-            } label: {
-                HStack(spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(clone.name)
-                            .flowFont(.callout, weight: isSelected ? .semibold : .medium)
-                            .foregroundStyle(.primary)
-                        Text(verbatim: "\(engine.shortName) · \(engine.shortLicense)")
-                            .appFont(size: 10)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 4)
-                    if isSelected {
-                        Image(systemName: "checkmark")
-                            .appFont(size: 11, weight: .bold)
-                            .foregroundStyle(.tint)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? accent.color.opacity(0.13) : Color.primary.opacity(0.04))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isSelected ? accent.color.opacity(0.55) : Color.clear, lineWidth: 1.1)
-        )
-    }
-}
-
 // MARK: - Speech flow
 
 private struct SpeechSettingsPane: View {
@@ -1205,7 +918,7 @@ private struct OutputSettingsPane: View {
                     PillPicker(selection: $store.settings.defaultOutputFormat,
                                options: OutputFormat.allCases.map { PillOption(value: $0, label: $0.displayName) })
                 }
-                PillRow(title: "Zielordner", subtitle: settingsStore.settings.outputBaseFolderPath.isEmpty ? "Standard: ~/Documents/Audiobooks" : settingsStore.settings.outputBaseFolderPath) {
+                PillRow(title: "Zielordner", subtitle: settingsStore.settings.outputBaseFolderPath.isEmpty ? L("Standard: ~/Documents/Audiobooks") : (settingsStore.settings.outputBaseFolderPath as NSString).abbreviatingWithTildeInPath) {
                     Button("Wählen …") { showFolderPicker = true }
                         .buttonStyle(.flowSecondary)
                 }
@@ -1260,6 +973,19 @@ private struct OutputSettingsPane: View {
                     }
                     PillRow(title: "Kapitel-Audio behalten", subtitle: "Standard aus: Zwischen-Audios werden nach geprüfter Verpackung gelöscht (spart Speicher & SSD).") {
                         PillToggle(isOn: $store.settings.keepChapterAudioAfterPackaging)
+                    }
+                    PillRow(
+                        title: "Kapitelmarken für externe Player (M4B/M4A)",
+                        subtitle: "Bündelt M4B-Kapitelmarken auf Oberkapitel — der AudiobookForge-Player behält immer alle Einzelkapitel."
+                    ) {
+                        SegmentedPills(
+                            selection: $store.settings.bundleM4BChaptersByGroup,
+                            options: [
+                                PillOption(value: false, label: "Alle Kapitel"),
+                                PillOption(value: true, label: "Oberkapitel"),
+                            ],
+                            size: .small
+                        )
                     }
                 }
             }
@@ -1419,12 +1145,21 @@ private struct PerformanceSettingsPane: View {
                             )
                         }
                     } else {
-                        let currentEngine = store.settings.ttsEngine
-                        let workers = store.settings.ttsWorkers(for: currentEngine)
-                        let autoLimit = store.settings.autoRAMLimitGB(for: currentEngine, workers: workers)
-                        let workerDetail = String(format: workers == 1 ? L("%@ mit %d Worker") : L("%@ mit %d Workern"), currentEngine.shortName, workers)
-                        PillRow(title: "Aktives Auto-Limit", subtitle: workerDetail) {
-                            Text(verbatim: "\(String(format: "%.1f", autoLimit)) GB")
+                        let deEngine = store.settings.defaultVoiceDE.engine
+                        let enEngine = store.settings.defaultVoiceEN.engine
+                        let deWorkers = store.settings.ttsWorkers(for: deEngine)
+                        let enWorkers = store.settings.ttsWorkers(for: enEngine)
+                        let deLimit = store.settings.autoRAMLimitGB(for: deEngine, workers: deWorkers)
+                        let enLimit = store.settings.autoRAMLimitGB(for: enEngine, workers: enWorkers)
+                        let sameEngine = deEngine == enEngine
+                        let subtitle: String = sameEngine
+                            ? String(format: deWorkers == 1 ? L("%@ mit %d Worker") : L("%@ mit %d Workern"), deEngine.shortName, deWorkers)
+                            : String(format: L("DE: %@ (%d) · EN: %@ (%d)"), deEngine.shortName, deWorkers, enEngine.shortName, enWorkers)
+                        let limitLabel: String = sameEngine
+                            ? String(format: "%.1f GB", deLimit)
+                            : String(format: "DE %.1f GB · EN %.1f GB", deLimit, enLimit)
+                        PillRow(title: "Aktives Auto-Limit", subtitle: subtitle) {
+                            Text(verbatim: limitLabel)
                                 .flowFont(.callout, weight: .semibold)
                         }
                     }
@@ -1626,7 +1361,10 @@ struct AppearanceSettingsSection: View {
                     PillRow(title: "Lade-Sprüche", subtitle: "Etwas zu lesen, während die Werkstatt arbeitet.") {
                         PillToggle(isOn: $store.settings.loadingQuipsEnabled)
                     }
-                    PillRow(title: "Sehr langer Hund", subtitle: "Passt die Kapitelleiste nicht mehr ins Fenster, wird sie zum Hals eines Hundes.") {
+                    PillRow(title: "Grabenanflug (KI-Phase)", subtitle: "Ein Pixel-Sternenjäger fliegt während Bildpass und KI-Zusammenfassung auf die Raumstation zu.") {
+                        PillToggle(isOn: $store.settings.trenchRunEnabled)
+                    }
+                    PillRow(title: "Sehr langer Hund", subtitle: "Passt die Kapitelleiste beim Vorlesen nicht mehr ins Fenster, wird sie zum Hals eines Hundes.") {
                         PillToggle(isOn: $store.settings.lesserDogEnabled)
                     }
                     PillRow(title: "Pixel-Modus", subtitle: "Die ganze App im Look von 1998. Mit Sicherheitsabfrage. Mehreren.") {
@@ -1635,7 +1373,14 @@ struct AppearanceSettingsSection: View {
                             set: { on in if on { fun?.requestPixelMode() } else { store.settings.pixelMode = false } }
                         ))
                     }
-                    AchievementsGrid(unlocked: store.settings.unlockedAchievements, dogPets: store.settings.dogPets)
+                    AchievementsGrid(
+                        unlocked: store.settings.unlockedAchievements,
+                        dogPets: store.settings.dogPets,
+                        onReset: {
+                            store.settings.unlockedAchievements = [:]
+                            store.settings.dogPets = 0
+                        }
+                    )
                 }
             }
         }
@@ -1730,26 +1475,35 @@ private struct AppearancePreview: View {
 private struct AchievementsGrid: View {
     let unlocked: [String: Date]
     let dogPets: Int
+    var onReset: () -> Void
+    @State private var confirmReset = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("Erfolge").flowFont(.body, weight: .semibold)
                 Spacer()
                 Text(String(format: L("%d von %d"), unlocked.count, Achievement.allCases.count))
                     .flowFont(.caption).foregroundStyle(.secondary)
+                if !unlocked.isEmpty || dogPets > 0 {
+                    Button(L("Zurücksetzen")) { confirmReset = true }
+                        .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
+                }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 8)], spacing: 8) {
                 ForEach(Achievement.allCases) { achievement in
                     let done = unlocked[achievement.rawValue] != nil
-                    HStack(spacing: 10) {
+                    HStack(alignment: .top, spacing: 10) {
                         Image(systemName: done ? achievement.systemImage : "lock.fill")
                             .frame(width: 24)
+                            .padding(.top, 2)
                             .foregroundStyle(done ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: done ? achievement.title : "???").flowFont(.callout, weight: .semibold)
                             Text(verbatim: done ? achievement.detail : L("Noch nicht freigeschaltet"))
-                                .flowFont(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                                .flowFont(.caption2)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                     }
@@ -1764,5 +1518,11 @@ private struct AchievementsGrid: View {
         }
         .padding(18)
         .flowSurface(cornerRadius: Theme.Radius.row)
+        .alert(L("Alle Erfolge zurücksetzen?"), isPresented: $confirmReset) {
+            Button(L("Zurücksetzen"), role: .destructive) { onReset() }
+            Button(L("Abbrechen"), role: .cancel) {}
+        } message: {
+            Text(L("Dadurch werden alle bisher freigeschalteten Erfolge und der Streichelzähler geleert."))
+        }
     }
 }

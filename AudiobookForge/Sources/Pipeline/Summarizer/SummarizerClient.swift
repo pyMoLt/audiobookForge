@@ -8,11 +8,11 @@ enum SummarizerError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .endpointUnreachable(let reason):
-            return "Lokaler LLM-Endpoint nicht erreichbar: \(reason)"
+            return String(format: L("Lokaler LLM-Endpunkt nicht erreichbar: %@"), reason)
         case .badResponse(let reason):
-            return "Unerwartete Antwort vom LLM-Endpoint: \(reason)"
+            return String(format: L("Unerwartete Antwort vom LLM-Endpunkt: %@"), reason)
         case .emptyCompletion:
-            return "Der LLM-Endpoint hat eine leere Antwort geliefert."
+            return L("Der LLM-Endpunkt hat eine leere Antwort geliefert.")
         }
     }
 }
@@ -130,7 +130,7 @@ struct SummarizerClient: Sendable {
         let progressState = LockedBox(Progress(completedCalls: 0, totalCalls: items.count, completedCharacters: 0, totalCharacters: totalCharacters))
         onStructuredProgress?(progressState.withLock { $0 })
         let parallel = min(PowerProfile.current.llmRequests(configured: settings.activeParallelRequests), max(1, items.count))
-        onProgress?("\(items.count) LLM-Aufruf(e) geplant, \(parallel) parallel, Thinking: \(settings.activeGenerationOptions.thinkingMode.displayName).")
+        onProgress?(String(format: L("%d LLM-Aufruf(e) geplant, %d parallel, Thinking: %@."), items.count, parallel, settings.activeGenerationOptions.thinkingMode.displayName))
 
         let llm = LLMClient(settings: settings)
         let responses: [Int: [String]] = try await withThrowingTaskGroup(of: (Int, [String]).self) { group in
@@ -138,7 +138,7 @@ struct SummarizerClient: Sendable {
             var collected: [Int: [String]] = [:]
             func launch(_ item: WorkItem) {
                 group.addTask {
-                    onProgress?("Fasse \(item.label) zusammen (\(item.chapterCount) Kapitel, ~\(item.piece.count / 1000)k Zeichen) …")
+                    onProgress?(String(format: L("Fasse %@ zusammen (%d Kapitel, ~%dk Zeichen) …"), item.label, item.chapterCount, item.piece.count / 1000))
                     let texts = try await self.summarizePiece(item.piece, bookTitle: bookTitle, outputLanguage: outputLanguage, llm: llm, contextWindow: contextWindow, label: item.label, depth: 0, context: item.context, onProgress: onProgress) { tps in
                         progressState.withLock { $0.lastTokensPerSecond = tps }
                     }
@@ -175,7 +175,7 @@ struct SummarizerClient: Sendable {
             minCharacters: settings.minAIChapterCharacters
         )
         if merged.count != results.count {
-            onProgress?("KI-Kapitel unter \(settings.minAIChapterCharacters) Zeichen zusammengeführt: \(results.count) → \(merged.count) Kapitel.")
+            onProgress?(String(format: L("KI-Kapitel unter %d Zeichen zusammengeführt: %d → %d Kapitel."), settings.minAIChapterCharacters, results.count, merged.count))
         }
         return merged
     }
@@ -191,9 +191,9 @@ struct SummarizerClient: Sendable {
             let partCount = Int((Double(length) / Double(maxCharacters)).rounded(.up))
             let parts = partition(chapter.summarizedText, into: partCount)
             guard parts.count > 1 else { result.append(chapter); continue }
-            onProgress?("    -> Kapitel „\(chapter.title)“ (\(length) Zeichen) zu lang — in \(parts.count) Teile gegliedert.")
+            onProgress?(String(format: L("Kapitel „%@“ (%d Zeichen) zu lang — in %d Teile gegliedert."), chapter.title, length, parts.count))
             for (index, part) in parts.enumerated() {
-                result.append(AIChapterResult(title: "\(chapter.title) (Teil \(index + 1)/\(parts.count))", sourceText: chapter.sourceText, summarizedText: part))
+                result.append(AIChapterResult(title: String(format: L("%@ (Teil %d/%d)"), chapter.title, index + 1, parts.count), sourceText: chapter.sourceText, summarizedText: part))
             }
         }
         return result
@@ -222,23 +222,23 @@ struct SummarizerClient: Sendable {
         // headings, and an echoed continuity context never reach narration.
         var content = ResponsePostprocess.clean(completion.content, echoedContext: (context != nil && settings.aiChapterContinuityEnabled) ? context : nil)
 
-        var stats = "\(content.count) Zeichen, \(String(format: "%.0f", completion.durationSeconds)) s"
-        if let tokens = completion.completionTokens { stats += ", \(tokens) Tokens" }
-        if let reasoning = completion.reasoningTokens, reasoning > 0 { stats += " (davon \(reasoning) Thinking)" }
-        if let tps = completion.tokensPerSecond { stats += String(format: ", %.0f Tok/s", tps) }
-        onProgress?("    -> \(label): Antwort erhalten (\(stats))")
+        var stats = String(format: L("%d Zeichen, %.0f s"), content.count, completion.durationSeconds)
+        if let tokens = completion.completionTokens { stats += String(format: L(", %d Tokens"), tokens) }
+        if let reasoning = completion.reasoningTokens, reasoning > 0 { stats += String(format: L(" (davon %d Thinking)"), reasoning) }
+        if let tps = completion.tokensPerSecond { stats += String(format: L(", %.0f Tok/s"), tps) }
+        onProgress?(String(format: L("%@: Antwort erhalten (%@)"), label, stats))
 
         if let budget = settings.activeGenerationOptions.effectiveThinkingBudget,
            let reasoning = completion.reasoningTokens, reasoning >= budget {
-            onProgress?("    ⚠︎ Thinking-Budget (\(budget)) ausgeschöpft — Antwort kann Denk-Reste enthalten. Budget erhöhen oder Thinking ausschalten.")
+            onProgress?(String(format: L("⚠︎ Thinking-Budget (%d) ausgeschöpft — Antwort kann Denk-Reste enthalten. Budget erhöhen oder Thinking ausschalten."), budget))
         }
 
         guard completion.wasTruncated else { return [content] }
         guard depth < 2, piece.count > 4000 else {
-            onProgress?("    ⚠︎ \(label): Antwort wurde wegen Längenlimit abgeschnitten und kann nicht weiter geteilt werden — übernommen wie geliefert.")
+            onProgress?(String(format: L("⚠︎ %@: Antwort wurde wegen Längenlimit abgeschnitten und kann nicht weiter geteilt werden — übernommen wie geliefert."), label))
             return [content]
         }
-        onProgress?("    ⚠︎ \(label): Antwort am Längenlimit abgeschnitten — teile Abschnitt in zwei Hälften und fasse neu zusammen.")
+        onProgress?(String(format: L("⚠︎ %@: Antwort am Längenlimit abgeschnitten — teile Abschnitt in zwei Hälften und fasse neu zusammen."), label))
         let halves = Self.halve(piece)
         var outputs: [String] = []
         for (index, half) in halves.enumerated() {
@@ -266,11 +266,11 @@ struct SummarizerClient: Sendable {
         if sections.isEmpty {
             // Overlong heading-less answers are split later by
             // `splitOversizedChapters` (configurable max length).
-            onProgress?("    -> Keine Zwischenüberschriften — wird als 1 Kapitel übernommen.")
+            onProgress?(L("Keine Zwischenüberschriften — wird als 1 Kapitel übernommen."))
             return [AIChapterResult(title: parentTitle, sourceText: piece, summarizedText: response)]
         }
         let headingNames = sections.map(\.heading).joined(separator: " | ")
-        onProgress?("    -> \(sections.count) Kapitel-Abschnitte erkannt: [\(headingNames.prefix(120))]")
+        onProgress?(String(format: L("%d Kapitel-Abschnitte erkannt: [%@]"), sections.count, String(headingNames.prefix(120))))
         return sections.map { section in
             // Books keep their real chapter as the parent (`groupTitle`);
             // the AI heading is the fine-grained title. Packaging composes

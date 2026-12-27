@@ -33,6 +33,7 @@ enum DocumentImportService {
         let rawChapters = processedChapters.enumerated().map { index, chapter in
             Chapter(
                 title: chapter.title,
+                groupTitle: chapter.groupTitle,
                 rawText: chapter.text,
                 cleanedText: chapter.text,
                 order: index

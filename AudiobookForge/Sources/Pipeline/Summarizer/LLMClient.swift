@@ -6,12 +6,43 @@ import Security
 enum CustomEndpointKeychain {
     private static let service = "AudiobookForge.CustomLLM"
     private static let account = "apiKey"
+    private static let visionAccount = "visionApiKey"
 
-    /// Test hook: replaces keychain lookup.
+    /// Test hooks: replace keychain lookup.
     nonisolated(unsafe) static var keyOverride: String??
+    nonisolated(unsafe) static var visionKeyOverride: String??
 
     static var apiKey: String? {
         if let keyOverride { return keyOverride }
+        return read(account: account)
+    }
+
+    static var hasKey: Bool { apiKey?.isEmpty == false }
+
+    static func save(_ key: String) throws {
+        try save(key, account: account)
+    }
+
+    static func delete() {
+        delete(account: account)
+    }
+
+    static var visionAPIKey: String? {
+        if let visionKeyOverride { return visionKeyOverride }
+        return read(account: visionAccount)
+    }
+
+    static var hasVisionKey: Bool { visionAPIKey?.isEmpty == false }
+
+    static func saveVision(_ key: String) throws {
+        try save(key, account: visionAccount)
+    }
+
+    static func deleteVision() {
+        delete(account: visionAccount)
+    }
+
+    private static func read(account: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -25,11 +56,9 @@ enum CustomEndpointKeychain {
         return text
     }
 
-    static var hasKey: Bool { apiKey?.isEmpty == false }
-
-    static func save(_ key: String) throws {
+    private static func save(_ key: String, account: String) throws {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        delete()
+        delete(account: account)
         guard !trimmed.isEmpty else { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -44,7 +73,7 @@ enum CustomEndpointKeychain {
         }
     }
 
-    static func delete() {
+    private static func delete(account: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -306,15 +335,6 @@ struct LLMServerPreset: Sendable, Equatable {
     var enableThinking: Bool?
     var thinkingBudgetTokens: Int?
 
-    /// Values that look like configuration mistakes (e.g. `top_p: 95`).
-    var warnings: [String] {
-        var result: [String] = []
-        if let topP, !(0...1).contains(topP) { result.append("Top P \(topP) liegt außerhalb von 0…1 (gemeint ist vermutlich \(topP / 100)).") }
-        if let temperature, temperature < 0 || temperature > 2 { result.append("Temperatur \(temperature) ist unplausibel.") }
-        if let minP, !(0...1).contains(minP) { result.append("Min P \(minP) liegt außerhalb von 0…1.") }
-        return result
-    }
-
     /// Reads `<oMLX base path>/model_settings.json`. The base path follows
     /// oMLX's own bootstrap file, falling back to `~/.omlx`.
     static func readOMLXPreset(modelID: String) -> LLMServerPreset? {
@@ -382,18 +402,44 @@ enum LLMPurpose: Sendable {
 /// cleans up the response (reasoning stripped, usage parsed).
 struct LLMClient: Sendable {
     let settings: AppSettings
-    /// oMLX preset of the active model (read once per client), used only to
-    /// correct obviously broken values. See `correctImplausibleServerPresets`.
     let serverPreset: LLMServerPreset?
+    let providerOverride: LLMProviderID?
+    let baseURLOverride: String?
+    let apiKeyOverride: String?
 
-    init(settings: AppSettings) {
-        self.init(settings: settings, serverPreset: settings.llmProvider == .omlx ? LLMServerPreset.readOMLXPreset(modelID: settings.activeLLMModel) : nil)
-    }
-
-    init(settings: AppSettings, serverPreset: LLMServerPreset?) {
+    init(
+        settings: AppSettings,
+        serverPreset: LLMServerPreset? = nil,
+        providerOverride: LLMProviderID? = nil,
+        baseURLOverride: String? = nil,
+        apiKeyOverride: String? = nil
+    ) {
         self.settings = settings
-        self.serverPreset = serverPreset
+        self.providerOverride = providerOverride
+        self.baseURLOverride = baseURLOverride
+        self.apiKeyOverride = apiKeyOverride
+        let effectiveProvider = providerOverride ?? settings.llmProvider
+        self.serverPreset = serverPreset ?? (effectiveProvider == .omlx ? LLMServerPreset.readOMLXPreset(modelID: settings.activeLLMModel) : nil)
     }
+
+    /// Client configured for the active vision endpoint (either shared with the
+    /// main LLM backend or targeting the separate vision endpoint in Settings).
+    static func forVision(settings: AppSettings) -> LLMClient {
+        guard settings.visionEndpointMode == .separate else {
+            return LLMClient(settings: settings)
+        }
+        return LLMClient(
+            settings: settings,
+            serverPreset: nil,
+            providerOverride: settings.effectiveVisionProvider,
+            baseURLOverride: settings.effectiveVisionBaseURL,
+            apiKeyOverride: settings.effectiveVisionAPIKey
+        )
+    }
+
+    var effectiveProvider: LLMProviderID { providerOverride ?? settings.llmProvider }
+    var effectiveBaseURL: String { baseURLOverride ?? settings.activeLLMBaseURL }
+    var effectiveAPIKey: String { apiKeyOverride ?? settings.activeLLMAPIKey }
 
     var options: LLMGenerationOptions { settings.activeGenerationOptions }
 
@@ -496,14 +542,7 @@ struct LLMClient: Sendable {
 
         var body: [String: Any] = ["model": model, "messages": messages, "stream": false]
         if let v = opts.temperature { body["temperature"] = v }
-        if let v = opts.topP {
-            body["top_p"] = v
-        } else if settings.correctImplausibleServerPresets, settings.llmProvider == .omlx,
-                  let presetTopP = serverPreset?.topP, presetTopP > 1, presetTopP <= 100 {
-            // e.g. a preset of `top_p: 95` (meant 0.95) would otherwise
-            // effectively disable nucleus sampling.
-            body["top_p"] = presetTopP / 100
-        }
+        if let v = opts.topP { body["top_p"] = v }
         if let v = opts.topK { body["top_k"] = v }
         if let v = opts.minP { body["min_p"] = v }
         if let v = opts.presencePenalty { body["presence_penalty"] = v }
@@ -525,7 +564,7 @@ struct LLMClient: Sendable {
             body["chat_template_kwargs"] = templateKwargs
         }
         if opts.thinkingMode != .off {
-            if settings.llmProvider == .omlx, let budget = opts.effectiveThinkingBudget {
+            if effectiveProvider == .omlx, let budget = opts.effectiveThinkingBudget {
                 body["thinking_budget"] = budget
             }
             let effort = opts.reasoningEffort.trimmingCharacters(in: .whitespaces)
@@ -645,12 +684,12 @@ struct LLMClient: Sendable {
     // MARK: Helpers
 
     private func endpoint(_ path: String) -> URL? {
-        URL(string: settings.activeLLMBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + path)
+        URL(string: effectiveBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + path)
     }
 
     private func applyAuth(_ request: inout URLRequest) {
-        if !settings.activeLLMAPIKey.isEmpty {
-            request.setValue("Bearer \(settings.activeLLMAPIKey)", forHTTPHeaderField: "Authorization")
+        if !effectiveAPIKey.isEmpty {
+            request.setValue("Bearer \(effectiveAPIKey)", forHTTPHeaderField: "Authorization")
         }
     }
 }

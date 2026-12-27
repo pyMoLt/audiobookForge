@@ -34,8 +34,8 @@ let project = Project(
             deploymentTargets: .macOS("26.0"),
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "AudiobookForge",
-                "CFBundleShortVersionString": "5.2.0",
-                "CFBundleVersion": "7",
+                "CFBundleShortVersionString": "5.2.1",
+                "CFBundleVersion": "8",
                 "CFBundleIconFile": "AppIcon",
                 "CFBundleIconName": "AppIcon",
                 "LSMinimumSystemVersion": "26.0",

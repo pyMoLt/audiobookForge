@@ -71,11 +71,11 @@ enum VoiceSpeed: String, Codable, Sendable {
 
     var detail: String {
         switch self {
-        case .veryFast: return L("> 50× Echtzeit im Maximalmodus")
-        case .fast: return L("30–50× Echtzeit im Maximalmodus")
-        case .aboveRealtime: return L("10–30× Echtzeit im Maximalmodus")
-        case .realtime: return L("1–10× Echtzeit")
-        case .underRealtime: return L("< 1× Echtzeit")
+        case .veryFast: return L("Sehr hoher Durchsatz — ideal für lange Bücher")
+        case .fast: return L("Hoher Durchsatz — flüssig auch bei langen Kapiteln")
+        case .aboveRealtime: return L("Deutlich schneller als Echtzeit")
+        case .realtime: return L("Etwa Echtzeit bis wenige Faktoren darüber")
+        case .underRealtime: return L("Langsamer als Echtzeit — am besten für kurze Texte")
         }
     }
 

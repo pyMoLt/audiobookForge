@@ -550,8 +550,8 @@ struct ParagraphText: View, Equatable {
 
 // MARK: - Table of contents
 
-/// The chapter list as a book's table of contents: group headings in small
-/// caps, dotted leaders to the duration, a bookmark ribbon at the current
+/// The chapter list as a book's table of contents: collapsible Oberkapitel
+/// groups, dotted leaders to the duration, a bookmark ribbon at the current
 /// chapter. Row actions (compare summary, regenerate) appear on hover.
 struct ChapterListPane: View {
     let book: BookProject
@@ -562,39 +562,127 @@ struct ChapterListPane: View {
     var onDiff: (Chapter) -> Void
     @Environment(PipelineController.self) private var pipelineController
     @State private var hovered: UUID?
+    @State private var expandedGroups: Set<String>?
+
+    private func resolvedExpanded(groups: [ChapterOutlineGroup], totalChapters: Int) -> Set<String> {
+        if let expandedGroups { return expandedGroups }
+        if totalChapters <= ChapterOutlineGroup.collapseThreshold {
+            return Set(groups.map(\.id))
+        }
+        if let activeGroup = groups.first(where: { $0.range.contains(currentChapter) }) {
+            return [activeGroup.id]
+        }
+        return groups.first.map { [$0.id] } ?? []
+    }
+
+    private func toggleGroup(_ group: ChapterOutlineGroup, groups: [ChapterOutlineGroup], totalChapters: Int) {
+        var current = resolvedExpanded(groups: groups, totalChapters: totalChapters)
+        if current.contains(group.id) { current.remove(group.id) } else { current.insert(group.id) }
+        withAnimation(.snappy(duration: 0.2)) { expandedGroups = current }
+    }
+
+    private func ensureCurrentGroupExpanded(groups: [ChapterOutlineGroup], totalChapters: Int) {
+        guard let activeGroup = groups.first(where: { $0.range.contains(currentChapter) }) else { return }
+        var current = resolvedExpanded(groups: groups, totalChapters: totalChapters)
+        if !current.contains(activeGroup.id) {
+            current.insert(activeGroup.id)
+            expandedGroups = current
+        }
+    }
 
     var body: some View {
+        let chapters = book.sortedChapters
+        let groups = ChapterOutlineGroup.make(chapters)
+        let hasCollapsibleGroups = groups.count > 1 && groups.contains(where: { $0.title != nil })
+        let expanded = resolvedExpanded(groups: groups, totalChapters: chapters.count)
+        let allExpanded = hasCollapsibleGroups && groups.allSatisfy { expanded.contains($0.id) }
+
         VStack(alignment: .leading, spacing: 0) {
-            Text("Inhalt")
-                .appFont(size: 22, weight: .semibold, design: .serif)
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 10)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Inhalt")
+                    .appFont(size: 22, weight: .semibold, design: .serif)
+                Spacer(minLength: 4)
+                if hasCollapsibleGroups {
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            expandedGroups = allExpanded ? [] : Set(groups.map(\.id))
+                        }
+                    } label: {
+                        Image(systemName: allExpanded ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                            .appFont(size: 12, weight: .medium)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26, height: 24)
+                            .background(Capsule().fill(Color.primary.opacity(0.05)))
+                    }
+                    .buttonStyle(.plain)
+                    .help(allExpanded ? L("Alle Oberkapitel zuklappen") : L("Alle Oberkapitel aufklappen"))
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 10)
+
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
-                        let chapters = book.sortedChapters
-                        ForEach(Array(chapters.enumerated()), id: \.element.id) { index, chapter in
-                            if let group = chapter.groupTitle, !group.isEmpty,
-                               index == 0 || chapters[index - 1].groupTitle != group {
-                                Text(group)
-                                    .flowFont(.caption, weight: .semibold)
-                                    .foregroundStyle(.secondary)
-                                    .textCase(.uppercase)
-                                    .tracking(0.8)
-                                    .padding(.horizontal, 20)
-                                    .padding(.top, index == 0 ? 2 : 14)
+                        ForEach(groups) { group in
+                            let isGroupOpen = group.title == nil || !hasCollapsibleGroups || expanded.contains(group.id)
+                            if let groupTitle = group.title, !groupTitle.isEmpty {
+                                let groupChapters = chapters[group.range]
+                                let groupDuration = groupChapters.compactMap(\.audioDurationSeconds).reduce(0, +)
+                                let containsCurrent = group.range.contains(currentChapter)
+                                Button {
+                                    toggleGroup(group, groups: groups, totalChapters: chapters.count)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        if hasCollapsibleGroups {
+                                            Image(systemName: "chevron.right")
+                                                .appFont(size: 9.5, weight: .bold)
+                                                .rotationEffect(.degrees(isGroupOpen ? 90 : 0))
+                                                .foregroundStyle(containsCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                                                .frame(width: 12)
+                                        }
+                                        Text(groupTitle)
+                                            .flowFont(.caption, weight: .semibold)
+                                            .foregroundStyle(containsCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                                            .textCase(.uppercase)
+                                            .tracking(0.6)
+                                            .lineLimit(1)
+                                        Spacer(minLength: 6)
+                                        Text(groupDuration > 0
+                                             ? "\(groupChapters.count) · \(ListeningTimeFormatter.clock(groupDuration))"
+                                             : "\(groupChapters.count)")
+                                            .flowFont(.caption2)
+                                            .monospacedDigit()
+                                            .foregroundStyle(.tertiary)
+                                            .fixedSize()
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.top, group.range.lowerBound == 0 ? 2 : 12)
                                     .padding(.bottom, 4)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!hasCollapsibleGroups)
                             }
-                            row(index: index, chapter: chapter)
-                                .id(chapter.id)
+                            if isGroupOpen {
+                                ForEach(group.range, id: \.self) { index in
+                                    let chapter = chapters[index]
+                                    row(index: index, chapter: chapter)
+                                        .id(chapter.id)
+                                }
+                            }
                         }
                     }
                     .padding(.bottom, 16)
                 }
                 .scrollIndicators(.never)
-                .onAppear { scrollToCurrent(proxy) }
+                .onAppear {
+                    ensureCurrentGroupExpanded(groups: groups, totalChapters: chapters.count)
+                    scrollToCurrent(proxy)
+                }
                 .onChange(of: currentChapter) { _, _ in
+                    ensureCurrentGroupExpanded(groups: groups, totalChapters: chapters.count)
                     withAnimation(Theme.Motion.flow) { scrollToCurrent(proxy) }
                 }
             }

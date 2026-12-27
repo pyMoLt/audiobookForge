@@ -49,16 +49,26 @@ enum ChapterPostProcessor {
 
         var result: [ExtractedChapter] = []
         for chapter in chapters {
-            if visibleLength(chapter.text) < minimumCharacters, !result.isEmpty {
+            if visibleLength(chapter.text) < minimumCharacters,
+               let previous = result.last,
+               previous.groupTitle == chapter.groupTitle {
                 result[result.count - 1].text += "\n\n" + chapter.text
             } else {
                 result.append(chapter)
             }
         }
 
-        while result.count > 1, visibleLength(result[0].text) < minimumCharacters {
-            let first = result.removeFirst()
-            result[0].text = first.text + "\n\n" + result[0].text
+        // Fold any undersized leading opener of a group forward into its following
+        // sibling of the same group (or fold leading flat fragments forward).
+        var index = 0
+        while index < result.count - 1 {
+            if visibleLength(result[index].text) < minimumCharacters,
+               result[index].groupTitle == result[index + 1].groupTitle {
+                let tiny = result.remove(at: index)
+                result[index].text = tiny.text + "\n\n" + result[index].text
+            } else {
+                index += 1
+            }
         }
 
         return result

@@ -211,9 +211,10 @@ struct DiagnosticsTabView: View {
             let systemVoices = DependencyChecker.checkSystemVoices()
             let phonon = DependencyChecker.checkPhonon()
             let pocket = DependencyChecker.checkPocket()
+            let additionalEngines = DependencyChecker.checkAdditionalEngines(settings: settings)
             let llm = await DependencyChecker.checkLLMEndpoint(settings: settings)
             await MainActor.run {
-                self.statuses = [ffmpeg, python, kokoro, piperStatus, germanKokoroStatus, supertonicStatus, phonon, pocket, omniVoice, systemVoices, llm]
+                self.statuses = [ffmpeg, python, kokoro, piperStatus, germanKokoroStatus, supertonicStatus, phonon, pocket, omniVoice, additionalEngines, systemVoices, llm]
                 self.isChecking = false
             }
         }

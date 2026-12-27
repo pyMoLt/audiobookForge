@@ -38,9 +38,9 @@ public final class StorageReportService: Sendable {
     public func fetchReport(baseDirectory: URL? = nil) async -> [StorageItem] {
         let base = baseDirectory ?? AppPaths.applicationSupportDirectory
         let itemsConfig: [(id: String, name: String, subpath: String, essential: Bool)] = [
-            ("chapter_audio", "Zwischengespeichertes Kapitel-Audio", "chapter_audio", false),
-            ("logs", "Verarbeitungsprotokolle", "logs", false),
-            ("backups", "Sicherungsdateien (Backups)", "backups", false),
+            ("chapter_audio", L("Zwischengespeichertes Kapitel-Audio"), "chapter_audio", false),
+            ("logs", L("Verarbeitungsprotokolle"), "logs", false),
+            ("backups", L("Sicherungsdateien (Backups)"), "backups", false),
         ]
 
         var results: [StorageItem] = []

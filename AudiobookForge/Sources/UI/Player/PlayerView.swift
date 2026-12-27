@@ -192,6 +192,14 @@ struct PlayerView: View {
         ToolbarSpacer(.fixed)
         ToolbarItem(placement: .primaryAction) {
             Menu {
+                if book.status == .completed {
+                    Button {
+                        NotificationCenter.default.post(name: .openExport, object: book.id)
+                    } label: {
+                        Label("Teilen / Exportieren …", systemImage: "square.and.arrow.up")
+                    }
+                    Divider()
+                }
                 Button {
                     renameBookTitle = book.title
                     showRenameBook = true
@@ -460,7 +468,7 @@ private struct StageTitleBlock: View {
         var parts = [String(localized: "Kapitel \(coordinator.currentChapterIndex + 1) von \(max(coordinator.chapterCount, book.sortedChapters.count))")]
         if let group = chapter?.groupTitle, !group.isEmpty, group != chapter?.title { parts.append(group) }
         let remaining = coordinator.bookDuration - coordinator.bookElapsed
-        if remaining > 1 { parts.append(String(localized: "Buch: noch \(ListeningTimeFormatter.long(remaining))")) }
+        if remaining > 1 { parts.append(String(format: L("Buch: noch %@"), ListeningTimeFormatter.long(remaining))) }
         return parts.joined(separator: " · ")
     }
 }

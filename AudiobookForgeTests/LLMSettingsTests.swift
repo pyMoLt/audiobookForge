@@ -193,13 +193,13 @@ final class LLMSettingsTests: XCTestCase {
         XCTAssertEqual(completion.tokensPerSecond, 10)
     }
 
-    func testOMLXPresetParsingFlagsImplausibleTopP() throws {
-        let json = #"{"version":1,"models":{"Qwen3.6-35B-A3B-UD-MLX-4bit":{"max_context_window":156000,"max_tokens":10000,"temperature":0.7,"top_p":95.0,"top_k":20,"presence_penalty":1.0,"thinking_budget_enabled":false}}}"#
+    func testOMLXPresetParsingReadsBasicFields() throws {
+        let json = #"{"version":1,"models":{"Qwen3.6-35B-A3B-UD-MLX-4bit":{"max_context_window":156000,"max_tokens":10000,"temperature":0.7,"top_p":0.95,"top_k":20,"presence_penalty":1.0,"thinking_budget_enabled":false}}}"#
         let preset = try XCTUnwrap(LLMServerPreset.parseOMLXModelSettings(Data(json.utf8), modelID: "qwen3.6-35b-a3b-ud-mlx-4bit"))
         XCTAssertEqual(preset.temperature, 0.7)
+        XCTAssertEqual(preset.topP, 0.95)
         XCTAssertEqual(preset.topK, 20)
         XCTAssertEqual(preset.maxContextWindow, 156_000)
-        XCTAssertEqual(preset.warnings.count, 1)
     }
 
     func testPreferredModelMatchesLMStudioIDAndSkipsNonChatModels() {
@@ -209,27 +209,76 @@ final class LLMSettingsTests: XCTestCase {
         XCTAssertNil(LLMClient.preferredModel(from: ["OmniVoice-bf16"], hint: ""))
     }
 
-    func testImplausibleTopPPresetIsCorrectedOnlyWhenNotOverridden() {
+    func testServerTopPPresetIsNeverRewrittenWithoutExplicitOverride() {
         var settings = AppSettings()
         settings.omlxModel = "m"
         var preset = LLMServerPreset()
         preset.topP = 95
+        // Server decides unless the user explicitly sets an override.
         var body = LLMClient(settings: settings, serverPreset: preset).requestBody(messages: [], model: "m", purpose: .summary, inputCharacters: 100, contextWindow: nil)
-        XCTAssertEqual(body["top_p"] as? Double, 0.95)
-
-        settings.correctImplausibleServerPresets = false
-        body = LLMClient(settings: settings, serverPreset: preset).requestBody(messages: [], model: "m", purpose: .summary, inputCharacters: 100, contextWindow: nil)
         XCTAssertNil(body["top_p"])
 
-        settings.correctImplausibleServerPresets = true
         settings.omlxGeneration.topP = 0.8
         body = LLMClient(settings: settings, serverPreset: preset).requestBody(messages: [], model: "m", purpose: .summary, inputCharacters: 100, contextWindow: nil)
         XCTAssertEqual(body["top_p"] as? Double, 0.8)
+    }
 
-        preset.topP = 0.95
-        settings.omlxGeneration.topP = nil
-        body = LLMClient(settings: settings, serverPreset: preset).requestBody(messages: [], model: "m", purpose: .summary, inputCharacters: 100, contextWindow: nil)
-        XCTAssertNil(body["top_p"], "plausible presets are left to the server")
+    func testVisionEndpointResolutionAndLegacyMigration() throws {
+        var settings = AppSettings()
+        settings.llmProvider = .omlx
+        settings.omlxModel = "main-llm"
+        settings.omlxBaseURL = "http://127.0.0.1:8000/v1"
+
+        // sameAsLLM without override falls back to main model & endpoint.
+        XCTAssertEqual(settings.effectiveVisionProvider, .omlx)
+        XCTAssertEqual(settings.effectiveVisionBaseURL, "http://127.0.0.1:8000/v1")
+        XCTAssertEqual(settings.effectiveVisionModel, "main-llm")
+
+        // Per-provider vision model override in sameAsLLM mode.
+        settings.omlxVisionModel = "qwen-vl"
+        XCTAssertEqual(settings.effectiveVisionModel, "qwen-vl")
+        XCTAssertEqual(LLMClient.forVision(settings: settings).effectiveBaseURL, "http://127.0.0.1:8000/v1")
+
+        // Separate vision endpoint.
+        settings.visionEndpointMode = .separate
+        settings.visionProvider = .lmStudio
+        settings.visionBaseURL = "http://localhost:1234/v1"
+        settings.visionModel = "lm-vision-7b"
+        XCTAssertEqual(settings.effectiveVisionProvider, .lmStudio)
+        XCTAssertEqual(settings.effectiveVisionBaseURL, "http://localhost:1234/v1")
+        XCTAssertEqual(settings.effectiveVisionModel, "lm-vision-7b")
+        let visionClient = LLMClient.forVision(settings: settings)
+        XCTAssertEqual(visionClient.effectiveProvider, .lmStudio)
+        XCTAssertEqual(visionClient.effectiveBaseURL, "http://localhost:1234/v1")
+
+        // Legacy settings.json migration: llmVisionModelOverride -> active provider's vision slot
+        // and unknown legacy `correctImplausibleServerPresets` key safely ignored.
+        let legacyJSON = Data(#"{"llmProvider":"lmStudio","llmVisionModelOverride":"old-vlm","correctImplausibleServerPresets":true}"#.utf8)
+        let migrated = try JSONDecoder().decode(AppSettings.self, from: legacyJSON)
+        XCTAssertEqual(migrated.lmStudioVisionModel, "old-vlm")
+        XCTAssertEqual(migrated.effectiveVisionModel, "old-vlm")
+    }
+
+    func testLMStudioLifecycleSettingsAndCLIResolution() throws {
+        let defaults = AppSettings()
+        XCTAssertFalse(defaults.autoStartLMStudio)
+        XCTAssertFalse(defaults.autoUnloadLMStudioAfterPass)
+        XCTAssertFalse(defaults.shouldAutoStart(provider: .lmStudio))
+        XCTAssertFalse(defaults.shouldAutoUnload(provider: .lmStudio))
+
+        let jsonWithKeys = Data(#"{"autoStartLMStudio":true,"autoUnloadLMStudioAfterPass":true}"#.utf8)
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: jsonWithKeys)
+        XCTAssertTrue(decoded.autoStartLMStudio)
+        XCTAssertTrue(decoded.autoUnloadLMStudioAfterPass)
+        XCTAssertTrue(decoded.shouldAutoStart(provider: .lmStudio))
+        XCTAssertTrue(decoded.shouldAutoUnload(provider: .lmStudio))
+        XCTAssertFalse(decoded.shouldAutoStart(provider: .custom))
+
+        if LMStudioLifecycleManager.isCLIAvailable {
+            XCTAssertNotNil(LMStudioLifecycleManager.cliURL)
+        } else {
+            XCTAssertNil(LMStudioLifecycleManager.cliURL)
+        }
     }
 
     func testOldDefaultPromptIsUpgradedButCustomPromptKept() throws {

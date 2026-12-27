@@ -457,61 +457,107 @@ final class PipelineController {
     /// — the description replaces the figure's own marker — so no model is
     /// ever asked to place anything. All heavy work (marker scan, PDF
     /// rendering, network, text rewrite) happens off the main thread; the
-    /// main actor only receives progress, so the UI stays responsive and a
-    /// cancel takes effect immediately.
-    private func describeFigures(in book: inout BookProject, logger: RunLogger) async {
-        guard describesFigures(book) else { return }
-        let settings = settingsStore.settings
+    /// Attempts to start a local server (`omlx` or `lms`) if auto-start is enabled for `provider`.
+    private func tryAutoStartLocalServer(provider: LLMProviderID, settings: AppSettings, logger: RunLogger) async -> Bool {
+        guard settings.shouldAutoStart(provider: provider) else { return false }
+        switch provider {
+        case .omlx:
+            logger.log(L("oMLX-Server läuft nicht. Versuche automatischen Start …"))
+            if await OMLXLifecycleManager.startServer(timeout: 45) {
+                logger.log(L("oMLX-Server erfolgreich im Hintergrund gestartet."))
+                return true
+            }
+            logger.log(L("Automatischer Start von oMLX fehlgeschlagen."))
+            return false
+        case .lmStudio:
+            logger.log(L("LM-Studio-Server läuft nicht. Versuche automatischen Start …"))
+            if await LMStudioLifecycleManager.startServer(timeout: 45) {
+                logger.log(L("LM-Studio-Server erfolgreich im Hintergrund gestartet."))
+                return true
+            }
+            logger.log(L("Automatischer Start von LM Studio fehlgeschlagen."))
+            return false
+        case .custom:
+            return false
+        }
+    }
+
+    /// Unloads / stops local servers used during Vision or Summarization to free unified memory before TTS.
+    private func unloadLocalServersBeforeTTS(providers: Set<LLMProviderID>, settings: AppSettings, logger: RunLogger) async {
+        for provider in [LLMProviderID.omlx, .lmStudio] where providers.contains(provider) && settings.shouldAutoUnload(provider: provider) {
+            switch provider {
+            case .omlx:
+                logger.log(L("Entlade oMLX-Server vor der Sprachsynthese, um Arbeitsspeicher freizugeben …"))
+                let stopped = await OMLXLifecycleManager.stopServer(timeout: 15)
+                logger.log(stopped ? L("oMLX-Server erfolgreich beendet — Arbeitsspeicher freigegeben.") : L("oMLX-Server konnte nicht beendet werden (möglicherweise bereits beendet)."))
+            case .lmStudio:
+                logger.log(L("Entlade LM-Studio-Modelle und stoppe den Server vor der Sprachsynthese …"))
+                let stopped = await LMStudioLifecycleManager.stopServer(timeout: 15)
+                logger.log(stopped ? L("LM-Studio-Server entladen — Arbeitsspeicher freigegeben.") : L("LM-Studio-Server konnte nicht gestoppt werden (möglicherweise bereits beendet)."))
+            case .custom:
+                break
+            }
+        }
+    }
+
+    /// Describes embedded images via the configured vision endpoint.
+    /// Returns the local provider used (if any) so it can be unloaded before TTS.
+    private func describeFigures(in book: inout BookProject, logger: RunLogger) async -> LLMProviderID? {
+        guard describesFigures(book) else { return nil }
+        var settings = settingsStore.settings
         let length: FigureDescriptionLength = book.mode == .summary ? .short : .full
         let texts = book.chapters.filter(isIncludedInNarration).map(\.cleanedText)
             + (book.sourceChapters ?? []).filter(isIncludedInNarration).map(\.cleanedText)
         let sourceURL = book.sourceURL
         let isPDF = book.sourceType == .pdf
 
+        let initialSettings = settings
         let plan = await Task.detached(priority: .userInitiated) {
-            PipelineController.planFigures(texts: texts, length: length, sourceURL: sourceURL, isPDF: isPDF, settings: settings)
+            PipelineController.planFigures(texts: texts, length: length, sourceURL: sourceURL, isPDF: isPDF, settings: initialSettings)
         }.value
-        guard plan.total > 0, !Task.isCancelled else { return }
+        guard plan.total > 0, !Task.isCancelled else { return nil }
         let pending = plan.pending
+        let visionProvider = settings.effectiveVisionProvider
+        let visionBaseURL = settings.effectiveVisionBaseURL
+        var usedProvider: LLMProviderID? = nil
 
         if !pending.isEmpty {
-            logger.log("Prüfe \(settings.llmProvider.displayName)-Server vor dem Bildpass …")
-            let client = LLMClient(settings: settings)
-            var reachable = false
+            logger.log(String(format: L("Prüfe %@-Server vor dem Bildpass …"), visionProvider.displayName))
+            let client = LLMClient.forVision(settings: settings)
+            var fetchedModels: [LLMModelInfo]?
             do {
-                _ = try await client.listModels()
-                reachable = true
+                fetchedModels = try await client.listModels()
             } catch {
-                if settings.autoStartOMLX && settings.llmProvider == .omlx {
-                    logger.log("oMLX-Server läuft nicht. Versuche automatischen Start (autoStartOMLX aktiv) …")
-                    if await OMLXLifecycleManager.startServer(timeout: 45) {
-                        logger.log("oMLX-Server erfolgreich im Hintergrund gestartet.")
-                        do {
-                            _ = try await client.listModels()
-                            reachable = true
-                        } catch {
-                            reachable = false
-                        }
-                    } else {
-                        logger.log("Automatischer Start von oMLX fehlgeschlagen.")
-                    }
+                if await tryAutoStartLocalServer(provider: visionProvider, settings: settings, logger: logger) {
+                    fetchedModels = try? await client.listModels()
                 }
             }
-            if !reachable {
-                let errorMsg = "\(settings.llmProvider.displayName)-Server ist nicht erreichbar (\(settings.activeLLMBaseURL)). Bitte starte \(settings.llmProvider.displayName) und setze die Verarbeitung fort."
-                logger.log("Fehler: \(errorMsg)")
+            guard let models = fetchedModels else {
+                let errorMsg = String(format: L("%@-Server ist nicht erreichbar (%@). Bitte starte %@ und setze die Verarbeitung fort."), visionProvider.displayName, visionBaseURL, visionProvider.displayName)
+                logger.log(String(format: L("Fehler: %@"), errorMsg))
                 book.status = .paused
                 book.lastErrorMessage = errorMsg
                 libraryStore.upsert(book)
-                return
+                return nil
+            }
+            usedProvider = visionProvider
+            if settings.effectiveVisionModel.isEmpty,
+               let preferred = LLMClient.preferredModel(from: models.map(\.id), hint: "") {
+                if settings.visionEndpointMode == .separate {
+                    settingsStore.settings.visionModel = preferred
+                } else {
+                    settingsStore.settings.activeLLMModel = preferred
+                }
+                settings = settingsStore.settings
+                logger.log(String(format: L("Kein Vision-Modell eingestellt — verwende %@."), preferred))
             }
         }
 
         book.currentStage = .describingImages
         libraryStore.upsert(book)
-        enterStage(book.id, .describingImages, detail: "\(pending.count) Abbildungen")
+        enterStage(book.id, .describingImages, detail: String(format: L("%d Abbildungen"), pending.count))
         updateProgress(book.id) { $0.imagesTotal = pending.count; $0.imagesDone = 0 }
-        logger.log("Bildpass: \(plan.total) Abbildungen, davon \(plan.cached) bereits beschrieben, \(plan.rejectedKeys.count) unter den Größenfiltern, \(pending.count) zu beschreiben (\(length == .full ? "ausführlich" : "kurz"), \(settings.visionParallelRequests) parallel, Sprache: \(LanguageDetector.displayName(book.outputLanguageCode))).")
+        logger.log(String(format: L("Bildpass: %d Abbildungen (%d zwischengespeichert, %d gefiltert, %d zu beschreiben)."), plan.total, plan.cached, plan.rejectedKeys.count, pending.count))
 
         var archiveRoot: URL?
         if book.sourceType == .epub, !pending.isEmpty {
@@ -525,7 +571,8 @@ final class PipelineController {
         let bookID = book.id
         let root = archiveRoot
         var results: [String: String?] = [:] // key → description (nil = SKIP)
-        let parallel = PowerProfile.current.llmRequests(configured: settings.visionParallelRequests)
+        let visionSettings = settings
+        let parallel = PowerProfile.current.llmRequests(configured: visionSettings.visionParallelRequests)
         await withTaskGroup(of: (String, String??).self) { group in
             var next = 0
             var done = 0
@@ -537,7 +584,7 @@ final class PipelineController {
                 group.addTask {
                     guard !Task.isCancelled, let image = PipelineController.figureImage(ref, sourceURL: sourceURL, archiveRoot: root) else { return (ref.key, .none) }
                     do {
-                        let text = try await VisionDescriber.describe(jpegData: image, prompt: filledPrompt, settings: settings)
+                        let text = try await VisionDescriber.describe(jpegData: image, prompt: filledPrompt, settings: visionSettings)
                         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                         return (ref.key, .some(trimmed.uppercased().hasPrefix("SKIP") ? nil : PipelineController.withoutFillerOpening(trimmed)))
                     } catch {
@@ -550,15 +597,15 @@ final class PipelineController {
                 if Task.isCancelled { group.cancelAll(); break }
                 done += 1
                 switch outcome {
-                case .some(.some(let text)): results[key] = text; logger.log("  [\(done)/\(pending.count)] → \"\(text.prefix(90))…\"")
-                case .some(.none): results[key] = .some(nil); logger.log("  [\(done)/\(pending.count)] → übersprungen (dekorativ)")
-                case .none: logger.log("  [\(done)/\(pending.count)] → fehlgeschlagen (Bild nicht ladbar oder Modell ohne Bildverständnis) — wird beim nächsten Lauf erneut versucht")
+                case .some(.some(let text)): results[key] = text; logger.log("[\(done)/\(pending.count)] → \"\(text.prefix(90))…\"")
+                case .some(.none): results[key] = .some(nil); logger.log(String(format: L("[%d/%d] Übersprungen (dekorativ)"), done, pending.count))
+                case .none: logger.log(String(format: L("[%d/%d] Fehlgeschlagen (Bild nicht ladbar oder Modell ohne Bildverständnis)"), done, pending.count))
                 }
                 let snapshot = done
                 updateProgress(bookID) {
                     $0.imagesDone = snapshot
                     $0.phaseFraction = Double(snapshot) / Double(max(pending.count, 1))
-                    $0.detail = "Abbildung \(snapshot)/\(pending.count)"
+                    $0.detail = String(format: L("Abbildung %d/%d"), snapshot, pending.count)
                 }
                 if next < pending.count { launch(pending[next]); next += 1 }
             }
@@ -587,8 +634,9 @@ final class PipelineController {
             book.sourceChapters = sources
         }
         let described = results.values.compactMap { $0 }.count
-        logger.log("Bildpass \(Task.isCancelled ? "abgebrochen" : "abgeschlossen"): \(described) beschrieben, \(results.values.filter { $0 == nil }.count) als dekorativ übersprungen, \(pending.count - results.count) offen/fehlgeschlagen.")
+        logger.log(String(format: Task.isCancelled ? L("Bildpass abgebrochen: %d beschrieben, %d dekorativ übersprungen, %d offen.") : L("Bildpass abgeschlossen: %d beschrieben, %d dekorativ übersprungen, %d offen."), described, results.values.filter { $0 == nil }.count, pending.count - results.count))
         libraryStore.upsert(book)
+        return usedProvider
     }
 
     // MARK: - Full pipeline
@@ -759,9 +807,12 @@ final class PipelineController {
             }
 
             // Run image description pass if placeholders exist in the document
-            await describeFigures(in: &book, logger: logger)
+            var usedLocalProviders: Set<LLMProviderID> = []
+            if let visionUsed = await describeFigures(in: &book, logger: logger) {
+                usedLocalProviders.insert(visionUsed)
+            }
             if book.status == .paused {
-                logger.log("Verarbeitung pausiert wegen nicht erreichbarem Bildpass-Server.")
+                logger.log(L("Verarbeitung pausiert wegen nicht erreichbarem Bildpass-Server."))
                 return
             }
             try Task.checkCancellation()
@@ -772,41 +823,38 @@ final class PipelineController {
                 if !alreadySummarized {
                     book.currentStage = .summarizing
                     libraryStore.upsert(book)
-                    enterStage(bookID, .summarizing, detail: "Verbinde mit \(settings.llmProvider.displayName) …")
-                    logger.log("Modus: Zusammenfassung — prüfe LLM-Endpoint (\(settings.llmProvider.displayName), Modell \(settings.activeLLMModel)) …")
+                    enterStage(bookID, .summarizing, detail: String(format: L("Verbinde mit %@ …"), settings.llmProvider.displayName))
+                    logger.log(String(format: L("Modus: Zusammenfassung — prüfe LLM-Endpunkt (%@, Modell %@) …"), settings.llmProvider.displayName, settings.activeLLMModel))
                     var client = SummarizerClient(settings: settings)
                     var connectionResult = await client.testConnection()
-                    if case .failure = connectionResult, settings.autoStartOMLX && settings.llmProvider == .omlx {
-                        logger.log("oMLX-Server läuft nicht. Versuche automatischen Start (autoStartOMLX aktiv) …")
-                        if await OMLXLifecycleManager.startServer(timeout: 45) {
-                            logger.log("oMLX-Server erfolgreich im Hintergrund gestartet.")
+                    if case .failure = connectionResult {
+                        if await tryAutoStartLocalServer(provider: settings.llmProvider, settings: settings, logger: logger) {
                             connectionResult = await client.testConnection()
-                        } else {
-                            logger.log("Automatischer Start von oMLX fehlgeschlagen.")
                         }
                     }
                     switch connectionResult {
                     case .failure(let error):
-                        logger.log("LLM-Endpoint nicht erreichbar: \(error.localizedDescription)")
-                        let errorMsg = "LLM-Endpoint nicht erreichbar (\(error.localizedDescription)). Bitte \(settings.llmProvider.displayName) starten oder im Transkriptions-Modus fortfahren."
+                        logger.log(String(format: L("LLM-Endpunkt nicht erreichbar: %@"), error.localizedDescription))
+                        let errorMsg = String(format: L("LLM-Endpunkt nicht erreichbar (%@). Bitte %@ starten oder im Transkriptions-Modus fortfahren."), error.localizedDescription, settings.llmProvider.displayName)
                         book.status = .paused
                         book.lastErrorMessage = errorMsg
                         libraryStore.upsert(book)
                         return
                     case .success(let models):
+                        usedLocalProviders.insert(settings.llmProvider)
                         // No model chosen yet (fresh oMLX setup): pick one once
                         // and remember it, instead of failing the run.
                         if settings.activeLLMModel.isEmpty, let preferred = LLMClient.preferredModel(from: models, hint: settings.llmModel) {
                             settingsStore.settings.activeLLMModel = preferred
                             settings = settingsStore.settings
                             client = SummarizerClient(settings: settings)
-                            logger.log("Kein Modell eingestellt — verwende \(preferred).")
+                            logger.log(String(format: L("Kein Modell eingestellt — verwende %@."), preferred))
                         }
                         // Catch a stale model ID (model swapped/removed on the
                         // server) up front with a clear message instead of an
                         // opaque HTTP error from the first chat call.
                         if !models.isEmpty, !models.contains(settings.activeLLMModel) {
-                            let message = "Modell „\(settings.activeLLMModel)“ ist bei \(settings.llmProvider.displayName) nicht verfügbar. Verfügbar: \(models.prefix(8).joined(separator: ", ")). Bitte unter Einstellungen → LLM ein Modell wählen."
+                            let message = String(format: L("Modell „%@“ ist bei %@ nicht verfügbar. Verfügbar: %@. Bitte unter Einstellungen → KI & Zusammenfassung ein Modell wählen."), settings.activeLLMModel, settings.llmProvider.displayName, models.prefix(8).joined(separator: ", "))
                             logger.log(message)
                             book.status = .failed
                             book.lastErrorMessage = message
@@ -843,7 +891,7 @@ final class PipelineController {
                             return (chapter.title, PipelineController.narration(for: plain, describeFigures: describeForSummary, removeReferences: removeReferencesForSummary, boxLabelHandling: summaryBoxLabelHandling, speakHeadingNumbers: summarySpeakHeadingNumbers, languageCode: summaryLanguageCode))
                         }
                     }.value
-                    logger.log("Fasse \(sourceChapters.count) Original-Kapitel zusammen (Dokumenttyp: \(book.documentType.displayName), Kontextfenster: \(contextWindow.map { "\($0) Tokens" } ?? "unbekannt"), Ziel-Budget ~\(budget / 1000)k Zeichen pro Aufruf) …")
+                    logger.log(String(format: L("Fasse %d Original-Kapitel zusammen (Typ: %@, Budget ~%dk Zeichen/Aufruf) …"), sourceChapters.count, book.documentType.displayName, budget / 1000))
                     let aiChapters = try await client.summarizeIntoChapters(
                         bookTitle: book.title,
                         chapters: inputs,
@@ -851,7 +899,7 @@ final class PipelineController {
                         characterBudget: budget,
                         contextWindow: contextWindow,
                         outputLanguage: book.summaryLanguageCode.map(LanguageDetector.englishName),
-                        onProgress: { message in logger.log("  \(message)") },
+                        onProgress: { message in logger.log(message) },
                         onStructuredProgress: { [weak self] snapshot in
                             Task { @MainActor in
                                 self?.updateProgress(bookID) {
@@ -861,7 +909,7 @@ final class PipelineController {
                                     $0.llmCharactersTotal = snapshot.totalCharacters
                                     $0.llmTokensPerSecond = snapshot.lastTokensPerSecond ?? $0.llmTokensPerSecond
                                     $0.phaseFraction = snapshot.totalCharacters > 0 ? Double(snapshot.completedCharacters) / Double(snapshot.totalCharacters) : 0
-                                    $0.detail = "LLM-Aufruf \(snapshot.completedCalls)/\(snapshot.totalCalls) fertig"
+                                    $0.detail = String(format: L("LLM-Aufruf %d/%d fertig"), snapshot.completedCalls, snapshot.totalCalls)
                                 }
                             }
                         }
@@ -871,22 +919,14 @@ final class PipelineController {
                     book.chapters = aiChapters.enumerated().map { index, result in
                         Chapter(title: result.title, groupTitle: result.groupTitle, rawText: result.sourceText, cleanedText: result.sourceText, summarizedText: result.summarizedText, order: index)
                     }
-                    logger.log("Neue KI-Kapitelstruktur: \(book.chapters.count) Kapitel (aus \(sourceChapters.count) Original-Kapiteln).")
+                    logger.log(String(format: L("Neue KI-Kapitelstruktur: %d Kapitel (aus %d Original-Kapiteln)."), book.chapters.count, sourceChapters.count))
                     libraryStore.upsert(book)
                 } else {
-                    logger.log("Modus: Zusammenfassung — bereits zusammengefasst (\(book.chapters.count) Kapitel vorhanden). Fahre mit Synthese fort.")
+                    logger.log(String(format: L("Bereits zusammengefasst (%d Kapitel). Fahre mit Sprachsynthese fort."), book.chapters.count))
                 }
             }
 
-            if settingsStore.settings.autoUnloadOMLXAfterPass && settingsStore.settings.llmProvider == .omlx {
-                logger.log("Entlade oMLX-Server vor der Sprachsynthese, um Arbeitsspeicher freizugeben (autoUnloadOMLXAfterPass aktiv) …")
-                let stopped = await OMLXLifecycleManager.stopServer(timeout: 15)
-                if stopped {
-                    logger.log("oMLX-Server erfolgreich beendet — Unified Memory freigegeben.")
-                } else {
-                    logger.log("oMLX-Server konnte nicht beendet werden (möglicherweise bereits beendet).")
-                }
-            }
+            await unloadLocalServersBeforeTTS(providers: usedLocalProviders, settings: settingsStore.settings, logger: logger)
 
             book.currentStage = .synthesizing
             libraryStore.upsert(book)
@@ -945,18 +985,18 @@ final class PipelineController {
 
             let pendingIndices = book.chapters.indices.filter { !alreadyDoneIndices.contains($0) && isIncludedInNarration(book.chapters[$0]) }
             if pendingIndices.isEmpty {
-                logger.log("Alle \(book.chapters.count) Kapitel sind bereits synthetisiert. Fahre mit Verpackung fort.")
+                logger.log(String(format: L("Alle %d Kapitel sind bereits synthetisiert. Fahre mit Verpackung fort."), book.chapters.count))
             } else {
                 // Energy profile: adapter/battery decides how many
                 // chapters render at once.
                 let parallelWorkers = PowerProfile.current.ttsWorkers(userSetting: settings.ttsWorkers(for: book.engineID))
-                logger.log("Synthese: \(book.chapters.count) Kapitel insgesamt, \(alreadyDoneIndices.count) bereits fertig, \(pendingIndices.count) zu synthetisieren (\(parallelWorkers) parallele Worker).")
+                logger.log(String(format: L("Synthese: %d Kapitel (%d fertig, %d offen, %d Worker)."), book.chapters.count, alreadyDoneIndices.count, pendingIndices.count, parallelWorkers))
                 if book.engineID == .phonon,
                    PhononEngine.usesNeuralEngine(profile: PowerProfile.current, speed: book.speechSpeed,
                                                  temperature: settings.phononTemperature, refinementSteps: settings.phononRefinementSteps,
                                                  neuralReady: PhononEnvironmentManager.shared.isNeuralReady(
                                                     PhononEnvironmentManager.modelKey(language: PhononEngine.split(book.voice).language, english31m: settings.phononEnglish31m))) {
-                    logger.log("Phonon spricht über die Neural Engine (Energiemodus Stromsparend).")
+                    logger.log(L("Phonon spricht über die Neural Engine (Energiemodus Stromsparend)."))
                 }
 
                 let pendingItems: [PendingSynthesisItem] = pendingIndices.map { idx in
@@ -994,11 +1034,11 @@ final class PipelineController {
                 var watchdogTask: Task<Void, Never>?
                 if settings.ramWatchdogEnabled {
                     let limitMB = settings.effectiveRAMLimitMB(for: engine.id, workers: parallelWorkers)
-                    let modeStr = settings.ramWatchdogAuto ? "Auto" : "Manuell"
-                    logger.log("RAM-Watchdog aktiv (\(limitMB / 1024) GB Limit, Modus: \(modeStr)).")
+                    let modeStr = settings.ramWatchdogAuto ? L("Automatisch") : L("Manuell")
+                    logger.log(String(format: L("RAM-Watchdog aktiv (%d GB Limit, %@)."), limitMB / 1024, modeStr))
                     watchdogTask = RAMWatchdog.startMonitoring(limitMB: limitMB) { [weak self] currentMB, maxMB in
                         guard let self else { return }
-                        let msg = "RAM-Watchdog ausgelöst: Speicherverbrauch (\(Int(currentMB)) MB) hat das Limit von \(maxMB / 1024) GB überschritten. Synthese pausiert."
+                        let msg = String(format: L("RAM-Watchdog ausgelöst: Speicherverbrauch (%d MB) hat das Limit von %d GB überschritten. Synthese pausiert."), Int(currentMB), maxMB / 1024)
                         Task { @MainActor in
                             self.ramWatchdogTriggered[bookID] = msg
                             self.pauseProcessing(bookID: bookID)
@@ -1015,7 +1055,7 @@ final class PipelineController {
                         let item = pendingItems[nextIndex]
                         nextIndex += 1
                         await self.markChapterSynthesizing(bookID: bookID, index: item.index, completedCount: completedCount, chaptersCount: totalChapters)
-                        logger.log("Starte Kapitel \(item.index + 1)/\(totalChapters): „\(item.title)“")
+                        logger.log(String(format: L("Starte Kapitel %d/%d: „%@“"), item.index + 1, totalChapters, item.title))
                         group.addTask {
                             try Task.checkCancellation()
                             let result = try await engine.synthesize(
@@ -1025,7 +1065,7 @@ final class PipelineController {
                                 outputURL: item.outputURL,
                                 onProgress: { event in
                                     if case .segmentDone(let segIdx, let duration) = event {
-                                        logger.log("  Kapitel \(item.index + 1), Segment \(segIdx + 1) fertig (\(String(format: "%.1f", duration)) s Audio)")
+                                        logger.log(String(format: L("Kapitel %d · Segment %d fertig (%.1f s)"), item.index + 1, segIdx + 1, duration))
                                     }
                                     Task { @MainActor in
                                         self.reportSegmentEvent(bookID: bookID, chapterIndex: item.index, event: event, totalCharacters: totalCharacters)
@@ -1041,7 +1081,7 @@ final class PipelineController {
                         try Task.checkCancellation()
                         completedCount += 1
                         let finishedURL = item.result.audioFileURL
-                        let finishedLabel = "Kapitel \(item.index + 1)"
+                        let finishedLabel = String(format: L("Kapitel %d"), item.index + 1)
                         qualityCheckTasks.append(Task.detached(priority: .utility) {
                             await ChapterQualityReport.check(finishedURL, chapter: finishedLabel, settings: qualitySettings, logger: logger)
                         })
@@ -1056,14 +1096,14 @@ final class PipelineController {
                             chaptersCount: totalChapters
                         ) {
                             chapterAudioFiles.append(audioFile)
-                            logger.log("[\(completedCount)/\(totalChapters)] Kapitel fertig: „\(audioFile.chapter.title)“ (\(String(format: "%.1f", item.result.durationSeconds)) s Audio)")
+                            logger.log(String(format: L("[%d/%d] Kapitel fertig: „%@“ (%.1f s)"), completedCount, totalChapters, audioFile.chapter.title, item.result.durationSeconds))
                         }
 
                         if nextIndex < pendingItems.count {
                             let nextItem = pendingItems[nextIndex]
                             nextIndex += 1
                             await self.markChapterSynthesizing(bookID: bookID, index: nextItem.index, completedCount: completedCount, chaptersCount: totalChapters)
-                            logger.log("Starte Kapitel \(nextItem.index + 1)/\(totalChapters): „\(nextItem.title)“")
+                            logger.log(String(format: L("Starte Kapitel %d/%d: „%@“"), nextItem.index + 1, totalChapters, nextItem.title))
                             group.addTask {
                                 try Task.checkCancellation()
                                 let result = try await engine.synthesize(
@@ -1073,7 +1113,7 @@ final class PipelineController {
                                     outputURL: nextItem.outputURL,
                                     onProgress: { event in
                                         if case .segmentDone(let segIdx, let duration) = event {
-                                            logger.log("  Kapitel \(nextItem.index + 1), Segment \(segIdx + 1) fertig (\(String(format: "%.1f", duration)) s Audio)")
+                                            logger.log(String(format: L("Kapitel %d · Segment %d fertig (%.1f s)"), nextItem.index + 1, segIdx + 1, duration))
                                         }
                                         Task { @MainActor in
                                             self.reportSegmentEvent(bookID: bookID, chapterIndex: nextItem.index, event: event, totalCharacters: totalCharacters)
@@ -1099,7 +1139,7 @@ final class PipelineController {
             book.currentStage = .packaging
             libraryStore.upsert(book)
             enterStage(bookID, .packaging, detail: book.outputFormat.displayName)
-            logger.log("Verpacke Ausgabe im Format \(book.outputFormat.displayName) …")
+            logger.log(String(format: L("Verpacke Ausgabe im Format %@ …"), book.outputFormat.displayName))
 
             let outputDirectory = OutputPathResolver.resolveOutputDirectory(book: book, settings: settingsStore.settings)
             let packager = ChapterPackagerFactory.packager(for: book.outputFormat, settings: settingsStore.settings)
@@ -1107,7 +1147,7 @@ final class PipelineController {
                 book: book,
                 chapterAudioFiles: chapterAudioFiles,
                 outputDirectory: outputDirectory,
-                onProgress: { message in logger.log("  \(message)") }
+                onProgress: { message in logger.log(message) }
             )
 
             book.outputDirectoryURL = finalURL.hasDirectoryPath ? finalURL : finalURL.deletingLastPathComponent()
@@ -1145,7 +1185,7 @@ final class PipelineController {
             book.status = .completed
             book.logFileURL = logger.fileURL
             libraryStore.upsert(book)
-            logger.log("=== Fertig. Ausgabe: \(finalURL.path) ===")
+            logger.log(String(format: L("Fertig. Ausgabe: %@"), finalURL.lastPathComponent))
             NotificationCenter.default.post(name: .audiobookCompleted, object: bookID)
         } catch is CancellationError {
             let wasPaused = pausedBookIDs.remove(bookID) != nil
@@ -1153,7 +1193,7 @@ final class PipelineController {
             if let watchdogMessage {
                 logger.log("⚠️ \(watchdogMessage)")
             } else {
-                logger.log(wasPaused ? "Verarbeitung pausiert." : "Verarbeitung abgebrochen.")
+                logger.log(wasPaused ? L("Verarbeitung pausiert.") : L("Verarbeitung abgebrochen."))
             }
             if var book = libraryStore.book(id: bookID) {
                 book.status = (wasPaused || watchdogMessage != nil) ? .paused : .needsReview
@@ -1173,7 +1213,7 @@ final class PipelineController {
             if let watchdogMessage {
                 logger.log("⚠️ \(watchdogMessage)")
             } else {
-                logger.log(wasPaused ? "Verarbeitung pausiert." : "Verarbeitung abgebrochen.")
+                logger.log(wasPaused ? L("Verarbeitung pausiert.") : L("Verarbeitung abgebrochen."))
             }
             if var book = libraryStore.book(id: bookID) {
                 book.status = (wasPaused || watchdogMessage != nil) ? .paused : .needsReview
@@ -1185,7 +1225,7 @@ final class PipelineController {
                 libraryStore.upsert(book)
             }
         } catch {
-            logger.log("Fehlgeschlagen: \(error.localizedDescription)")
+            logger.log(String(format: L("Fehlgeschlagen: %@"), error.localizedDescription))
             if var book = libraryStore.book(id: bookID) {
                 book.status = .failed
                 book.lastErrorMessage = error.localizedDescription

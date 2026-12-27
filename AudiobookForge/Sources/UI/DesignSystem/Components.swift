@@ -451,6 +451,7 @@ struct CloneEnginePillPicker: View {
     }
 
     var body: some View {
+        let effectiveSpeed = VoiceSpeed.forEngine(effectiveEngine)
         Button {
             isPresented.toggle()
         } label: {
@@ -462,10 +463,11 @@ struct CloneEnginePillPicker: View {
                 Text(verbatim: triggerTitle)
                     .flowFont(compact ? .caption2 : .callout, weight: .medium)
                     .lineLimit(1)
-                if !compact, !effectiveEngine.cloneSpeedHint.isEmpty {
-                    Text(verbatim: effectiveEngine.cloneSpeedHint)
-                        .appFont(size: 10.5, weight: .regular)
+                if !compact {
+                    Image(systemName: effectiveSpeed.systemImage)
+                        .appFont(size: 10.5, weight: .medium)
                         .foregroundStyle(.secondary)
+                        .help("\(effectiveSpeed.label) — \(effectiveSpeed.detail)")
                 }
                 Image(systemName: "chevron.down")
                     .appFont(size: compact ? 8 : 9, weight: .semibold)
@@ -493,7 +495,7 @@ struct CloneEnginePillPicker: View {
                 if let fallback {
                     enginePill(
                         name: String(format: L("Standard (%@)"), fallback.shortName),
-                        meta: "\(fallback.shortLicense) · \(fallback.cloneSpeedHint)",
+                        engine: fallback,
                         isSelected: selected == nil
                     ) {
                         onSelect(nil)
@@ -502,12 +504,9 @@ struct CloneEnginePillPicker: View {
                 }
 
                 ForEach(TTSEngineID.cloneEngines) { engine in
-                    let meta = engine.cloneSpeedHint.isEmpty
-                        ? engine.shortLicense
-                        : "\(engine.shortLicense) · \(engine.cloneSpeedHint)"
                     enginePill(
                         name: engine.shortName,
-                        meta: meta,
+                        engine: engine,
                         isSelected: selected == engine
                     ) {
                         onSelect(engine)
@@ -516,13 +515,14 @@ struct CloneEnginePillPicker: View {
                 }
             }
             .padding(12)
-            .frame(width: 268)
+            .frame(width: 280)
         }
     }
 
-    private func enginePill(name: String, meta: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
+    private func enginePill(name: String, engine: TTSEngineID, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        let speed = VoiceSpeed.forEngine(engine)
+        return Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(verbatim: name)
                         .flowFont(.callout, weight: isSelected ? .semibold : .medium)
@@ -535,13 +535,17 @@ struct CloneEnginePillPicker: View {
                             .foregroundStyle(.tint)
                     }
                 }
-                HStack {
+                HStack(spacing: 4) {
                     Spacer(minLength: 0)
-                    Text(verbatim: meta)
-                        .appFont(size: 9.5, weight: .regular)
-                        .foregroundStyle(.secondary.opacity(0.85))
-                        .lineLimit(1)
+                    Text(verbatim: engine.shortLicense)
+                    Text(verbatim: "·")
+                    Image(systemName: speed.systemImage)
+                        .appFont(size: 9)
+                    Text(speed.label)
                 }
+                .appFont(size: 9.5, weight: .regular)
+                .foregroundStyle(.secondary.opacity(0.85))
+                .lineLimit(1)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -555,6 +559,7 @@ struct CloneEnginePillPicker: View {
                     .stroke(isSelected ? accent.color.opacity(0.55) : Color.clear, lineWidth: 1.1)
             )
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .help("\(engine.shortLicense) · \(speed.label) — \(speed.detail)")
         }
         .buttonStyle(.plain)
     }

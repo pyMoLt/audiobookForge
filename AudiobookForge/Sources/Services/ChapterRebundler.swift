@@ -74,8 +74,14 @@ enum ChapterRebundler {
                 guard let cMaj = currentNum?.major, let nMaj = nextNum?.major else { return false }
                 return cMaj != nMaj
             }()
+            let isDifferentGroup: Bool = {
+                guard let previousGroup = currentGroup.last?.groupTitle else {
+                    return !currentGroup.isEmpty && chapter.groupTitle != nil
+                }
+                return previousGroup != chapter.groupTitle
+            }()
 
-            if isDifferentMajor && !currentGroup.isEmpty {
+            if (isDifferentMajor || isDifferentGroup) && !currentGroup.isEmpty {
                 flushCurrentGroup()
                 currentGroup.append(chapter)
                 continue
@@ -147,6 +153,7 @@ enum ChapterRebundler {
         return Chapter(
             id: first.id,
             title: combinedTitle,
+            groupTitle: first.groupTitle,
             rawText: combinedRaw,
             cleanedText: combinedCleaned,
             order: order

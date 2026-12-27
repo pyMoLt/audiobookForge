@@ -252,23 +252,7 @@ struct BookshelfView: View {
         } message: {
             Text("Gib einen Namen für diesen neuen Bibliotheksbereich ein.")
         }
-        .alert(
-            "„\(bookToDelete?.title ?? "")“ löschen?",
-            isPresented: Binding(
-                get: { bookToDelete != nil },
-                set: { if !$0 { bookToDelete = nil } }
-            ),
-            presenting: bookToDelete
-        ) { book in
-            Button("Löschen", role: .destructive) {
-                deleteBook(book)
-            }
-            Button("Abbrechen", role: .cancel) {
-                bookToDelete = nil
-            }
-        } message: { book in
-            Text("Alle Projektdaten, Texte und Zwischen-Audiodateien werden unwiderruflich von der Festplatte gelöscht.")
-        }
+        .bookDeletionAlert(book: $bookToDelete)
         .alert("Hörbuch umbenennen", isPresented: $showRenameBookAlert) {
             TextField("Titel", text: $renameBookTitle)
             Button("Abbrechen", role: .cancel) {
@@ -347,14 +331,6 @@ struct BookshelfView: View {
                 return true
             }
         }
-    }
-
-    private func deleteBook(_ book: BookProject) {
-        pipelineController.cancelProcessing(bookID: book.id)
-        if playback.bookID == book.id { playback.close() }
-        libraryStore.remove(book)
-        libraryStore.flush()
-        bookToDelete = nil
     }
 
     @ViewBuilder
@@ -991,7 +967,7 @@ enum ShelfTextureCache {
                 let r = UInt32(max(0, min(255, c.r * 255)))
                 let g8 = UInt32(max(0, min(255, c.g * 255)))
                 let b = UInt32(max(0, min(255, c.b * 255)))
-                pixels[y * cols + x] = 0xFF000000 | (b << 16) | (g8 << 8) | r
+                pixels[y * cols + x] = 0xFF000000 | (r << 16) | (g8 << 8) | b
             }
         }
         guard let image = createCGImage(pixels: pixels, width: cols, height: rows) else { return nil }
@@ -1016,7 +992,7 @@ enum ShelfTextureCache {
                 let r = UInt32(max(0, min(255, c.r * 255)))
                 let g8 = UInt32(max(0, min(255, c.g * 255)))
                 let b = UInt32(max(0, min(255, c.b * 255)))
-                pixels[y * cols + x] = 0xFF000000 | (b << 16) | (g8 << 8) | r
+                pixels[y * cols + x] = 0xFF000000 | (r << 16) | (g8 << 8) | b
             }
         }
         guard let image = createCGImage(pixels: pixels, width: cols, height: rows) else { return nil }
@@ -1039,7 +1015,7 @@ enum ShelfTextureCache {
             let u8r = UInt32(max(0, min(255, r * 255)))
             let u8g = UInt32(max(0, min(255, g * 255)))
             let u8b = UInt32(max(0, min(255, b * 255)))
-            return 0xFF000000 | (u8b << 16) | (u8g << 8) | u8r
+            return 0xFF000000 | (u8r << 16) | (u8g << 8) | u8b
         }
 
         let basePix = pack(r: cr, g: cg, b: cb)
@@ -1232,6 +1208,9 @@ struct BookSpine: View {
                 }
             }
             if book.status == .completed {
+                Button("Teilen / Exportieren …", systemImage: "square.and.arrow.up") {
+                    NotificationCenter.default.post(name: .openExport, object: book.id)
+                }
                 Button("Neu vertonen …", systemImage: "waveform.badge.mic") {
                     NotificationCenter.default.post(name: .openRevoice, object: book.id)
                 }

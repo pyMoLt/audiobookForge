@@ -13,11 +13,11 @@ enum PackagerError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .ffmpegNotFound:
-            return "ffmpeg wurde nicht gefunden. Bitte installieren (z. B. `brew install ffmpeg`) oder den Pfad in den Einstellungen überschreiben."
+            return L("ffmpeg wurde nicht gefunden. Bitte installieren (z. B. `brew install ffmpeg`) oder den Pfad in den Einstellungen überschreiben.")
         case .ffmpegFailed(let message):
-            return "ffmpeg-Aufruf fehlgeschlagen: \(message)"
+            return String(format: L("ffmpeg-Aufruf fehlgeschlagen: %@"), message)
         case .noChapterAudio:
-            return "Es liegen keine fertigen Kapitel-Audiodateien zum Verpacken vor."
+            return L("Es liegen keine fertigen Kapitel-Audiodateien zum Verpacken vor.")
         }
     }
 }

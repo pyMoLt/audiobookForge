@@ -81,26 +81,72 @@ enum Achievement: String, CaseIterable, Identifiable, Sendable {
 
     /// Which achievements a finished book earns (pure, testable).
     static func earned(by book: BookProject, completedBooks: [BookProject], at date: Date, calendar: Calendar = .current) -> Set<Achievement> {
+        // Only genuinely completed books with actual narrated audio earn achievements,
+        // preventing unfinished or zero-duration entries from triggering milestones.
+        guard book.status == .completed else { return [] }
+
+        func narratedChapters(of candidate: BookProject) -> [Chapter] {
+            candidate.chapters.filter {
+                $0.includeInNarration != false && ($0.audioStatus == .ready || ($0.audioDurationSeconds ?? 0) > 0)
+            }
+        }
+        func duration(of candidate: BookProject) -> Double {
+            narratedChapters(of: candidate).compactMap(\.audioDurationSeconds).filter { $0 > 0 }.reduce(0, +)
+        }
+
+        let narrated = narratedChapters(of: book)
+        let seconds = duration(of: book)
+        guard !narrated.isEmpty, seconds > 0 else { return [] }
+
+        // Only completed books count toward collection milestones.
+        let validCompleted = completedBooks.filter { $0.status == .completed }
+
         var result: Set<Achievement> = [.firstBook]
-        if completedBooks.count >= 5 { result.insert(.bookworm) }
-        if completedBooks.count >= 10 { result.insert(.shelfMetre) }
-        if completedBooks.count >= 25 { result.insert(.privateLibrary) }
-        func duration(_ book: BookProject) -> Double { book.chapters.compactMap(\.audioDurationSeconds).reduce(0, +) }
-        let seconds = duration(book)
+        if validCompleted.count >= 5 { result.insert(.bookworm) }
+        if validCompleted.count >= 10 { result.insert(.shelfMetre) }
+        if validCompleted.count >= 25 { result.insert(.privateLibrary) }
+
         if seconds >= 20 * 3600 { result.insert(.marathon) }
-        if seconds > 0, seconds < 600 { result.insert(.espresso) }
-        if completedBooks.map(duration).reduce(0, +) >= 100 * 3600 { result.insert(.hundredHours) }
+        // Espresso (< 10 min): only when EVERY narrated chapter has a known positive duration,
+        // so missing/partial durations never falsely trigger it.
+        if narrated.allSatisfy({ ($0.audioDurationSeconds ?? 0) > 0 }), seconds > 0, seconds < 600 {
+            result.insert(.espresso)
+        }
+        if validCompleted.map(duration(of:)).reduce(0, +) >= 100 * 3600 { result.insert(.hundredHours) }
+
         let hour = calendar.component(.hour, from: date)
         if hour < 5 { result.insert(.nightOwl) }
         if (5..<8).contains(hour) { result.insert(.earlyBird) }
-        if calendar.component(.month, from: date) == 12, (24...26).contains(calendar.component(.day, from: date)) { result.insert(.festive) }
-        if Set(completedBooks.map { "\($0.engineID.rawValue)/\($0.voice)" }).count >= 5 { result.insert(.choir) }
-        func authorName(_ book: BookProject) -> String { book.author.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        let author = authorName(book)
-        if !author.isEmpty, completedBooks.filter({ authorName($0) == author }).count >= 3 { result.insert(.fanClub) }
-        if Set(completedBooks.map { String($0.languageCode.prefix(2)) }).count >= 3 { result.insert(.polyglot) }
-        if book.chapters.count == 42 { result.insert(.answer42) }
-        if book.chapters.count > 500 { result.insert(.longNeck) }
+        if calendar.component(.month, from: date) == 12, (24...26).contains(calendar.component(.day, from: date)) {
+            result.insert(.festive)
+        }
+
+        if Set(validCompleted.map { "\($0.engineID.rawValue)/\($0.voice)" }).count >= 5 { result.insert(.choir) }
+
+        // Fanclub: 3 distinct titles by the same non-generic author.
+        let genericAuthors: Set<String> = ["", "unbekannt", "unknown", "unbenannt", "anonymous", "anonym", "n/a", "-"]
+        func normalizedAuthor(_ candidate: BookProject) -> String {
+            candidate.author.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        let author = normalizedAuthor(book)
+        if !genericAuthors.contains(author) {
+            let distinctTitlesByAuthor = Set(
+                validCompleted
+                    .filter { normalizedAuthor($0) == author }
+                    .map { DuplicateImportDetector.normalize($0.title) }
+                    .filter { !$0.isEmpty }
+            )
+            if distinctTitlesByAuthor.count >= 3 { result.insert(.fanClub) }
+        }
+
+        // Polyglot: 3 distinct audiobook output languages (not source document languages).
+        if Set(validCompleted.map { String($0.outputLanguageCode.prefix(2)).lowercased() }).count >= 3 {
+            result.insert(.polyglot)
+        }
+
+        // Chapter count achievements count only actually narrated chapters.
+        if narrated.count == 42 { result.insert(.answer42) }
+        if narrated.count > 500 { result.insert(.longNeck) }
         return result
     }
 }

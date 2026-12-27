@@ -10,6 +10,7 @@ protocol DocumentExtractor: Sendable {
 struct ExtractedChapter: Sendable, Equatable {
     var title: String
     var text: String
+    var groupTitle: String? = nil
 }
 
 struct ExtractedDocument: Sendable, Equatable {
@@ -29,11 +30,11 @@ enum DocumentExtractionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unreadableDocument(let reason):
-            return "Dokument konnte nicht gelesen werden: \(reason)"
+            return String(format: L("Dokument konnte nicht gelesen werden: %@"), reason)
         case .unsupportedFormat(let ext):
-            return "Nicht unterstütztes Dateiformat: \(ext)"
+            return String(format: L("Nicht unterstütztes Dateiformat: %@"), ext)
         case .emptyDocument:
-            return "Es konnte kein Text aus dem Dokument extrahiert werden."
+            return L("Es konnte kein Text aus dem Dokument extrahiert werden.")
         }
     }
 }

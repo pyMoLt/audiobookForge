@@ -19,13 +19,13 @@ enum VisionDescriber {
         // Thinking for image captions follows its own setting (default off):
         // a short description gains little from reasoning but costs seconds
         // per figure.
-        let completion = try await LLMClient(settings: settings).complete(
+        let completion = try await LLMClient.forVision(settings: settings).complete(
             system: nil,
             user: content,
             purpose: .vision,
             inputCharacters: 4000,
             contextWindow: nil,
-            model: settings.llmVisionModelOverride.isEmpty ? settings.activeLLMModel : settings.llmVisionModelOverride,
+            model: settings.effectiveVisionModel,
             timeout: settings.llmVisionTimeoutSeconds
         )
         return completion.content

@@ -24,6 +24,21 @@ enum LLMProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Whether image/figure descriptions use the same endpoint as summarization
+/// or a dedicated endpoint (e.g. a smaller VLM running on another server).
+enum VisionEndpointMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case sameAsLLM
+    case separate
+
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .sameAsLLM: return L("Wie KI & Zusammenfassung")
+        case .separate: return L("Eigener Endpunkt")
+        }
+    }
+}
+
 enum OutputFolderTemplate: String, Codable, CaseIterable, Identifiable, Sendable {
     case titleOnly
     case authorThenTitle
@@ -559,6 +574,7 @@ struct AppSettings: Codable, Sendable, Equatable {
     var owlPostEnabled: Bool = true
     var loadingQuipsEnabled: Bool = true
     var lesserDogEnabled: Bool = true
+    var trenchRunEnabled: Bool = true
     var pixelMode: Bool = false
     /// Achievement id → when it was unlocked.
     var unlockedAchievements: [String: Date] = [:]
@@ -608,14 +624,25 @@ struct AppSettings: Codable, Sendable, Equatable {
     var llmConnectionTimeoutSeconds: Double = 5
     var llmVisionTimeoutSeconds: Double = 120
     var llmVisionThinkingMode: LLMThinkingMode = .off
-    /// Sends a corrected value when the server preset is clearly a typo
-    /// (currently: oMLX `top_p` between 1 and 100, e.g. 95 → 0.95).
-    var correctImplausibleServerPresets: Bool = true
-    var llmVisionModelOverride: String = ""
+    /// Optional per-provider vision model overrides when `visionEndpointMode == .sameAsLLM`
+    /// (empty = reuse that provider's main summarization model).
+    var omlxVisionModel: String = ""
+    var lmStudioVisionModel: String = ""
+    var customLLMVisionModel: String = ""
+    /// Whether vision descriptions share the main LLM endpoint or target a separate server.
+    var visionEndpointMode: VisionEndpointMode = .sameAsLLM
+    var visionProvider: LLMProviderID = .omlx
+    var visionBaseURL: String = LLMProviderID.omlx.defaultBaseURL
+    var visionAPIKey: String = ""
+    var visionModel: String = ""
     /// Automatically starts oMLX background server if not running before vision/summary passes.
     var autoStartOMLX: Bool = false
     /// Automatically stops oMLX background server after vision/summary passes to free unified memory before TTS synthesis.
     var autoUnloadOMLXAfterPass: Bool = false
+    /// Automatically starts LM Studio server (`lms server start`) if not running before vision/summary passes.
+    var autoStartLMStudio: Bool = false
+    /// Automatically unloads LM Studio models and stops the server after AI/vision passes before TTS synthesis.
+    var autoUnloadLMStudioAfterPass: Bool = false
 
     static func perModelGenerationKey(provider: LLMProviderID, model: String) -> String {
         "\(provider.rawValue):\(model)"
@@ -680,6 +707,72 @@ struct AppSettings: Codable, Sendable, Equatable {
             case .lmStudio: llmModel = newValue
             case .custom: customLLMModel = newValue
             }
+        }
+    }
+
+    /// Vision model override for the currently selected main LLM provider (empty = use main model).
+    var activeProviderVisionModel: String {
+        get {
+            switch llmProvider {
+            case .omlx: return omlxVisionModel
+            case .lmStudio: return lmStudioVisionModel
+            case .custom: return customLLMVisionModel
+            }
+        }
+        set {
+            switch llmProvider {
+            case .omlx: omlxVisionModel = newValue
+            case .lmStudio: lmStudioVisionModel = newValue
+            case .custom: customLLMVisionModel = newValue
+            }
+        }
+    }
+
+    var effectiveVisionProvider: LLMProviderID {
+        visionEndpointMode == .separate ? visionProvider : llmProvider
+    }
+
+    var effectiveVisionBaseURL: String {
+        guard visionEndpointMode == .separate else { return activeLLMBaseURL }
+        let trimmed = visionBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? visionProvider.defaultBaseURL : trimmed
+    }
+
+    var effectiveVisionAPIKey: String {
+        guard visionEndpointMode == .separate else { return activeLLMAPIKey }
+        switch visionProvider {
+        case .omlx:
+            return visionAPIKey.isEmpty ? (OMLXLocalConfig.serverAPIKey() ?? "") : visionAPIKey
+        case .lmStudio:
+            return visionAPIKey
+        case .custom:
+            return CustomEndpointKeychain.visionAPIKey ?? ""
+        }
+    }
+
+    var effectiveVisionModel: String {
+        switch visionEndpointMode {
+        case .sameAsLLM:
+            let trimmed = activeProviderVisionModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? activeLLMModel : trimmed
+        case .separate:
+            return visionModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    func shouldAutoStart(provider: LLMProviderID) -> Bool {
+        switch provider {
+        case .omlx: return autoStartOMLX
+        case .lmStudio: return autoStartLMStudio
+        case .custom: return false
+        }
+    }
+
+    func shouldAutoUnload(provider: LLMProviderID) -> Bool {
+        switch provider {
+        case .omlx: return autoUnloadOMLXAfterPass
+        case .lmStudio: return autoUnloadLMStudioAfterPass
+        case .custom: return false
         }
     }
     /// Best enabled schema profile matching `model` (longest schema pattern wins).
@@ -882,6 +975,10 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// (≈ 29 MB per audio hour, ≈ 0.9 GB for a big textbook) is deleted to
     /// save disk space. Only affects single-file outputs.
     var keepChapterAudioAfterPackaging: Bool = false
+    /// Default for newly packaged M4B/M4A files: bundle chapter marks by Oberkapitel
+    /// (`groupTitle`) for external players while AudiobookForge's internal reader keeps
+    /// every individual chapter.
+    var bundleM4BChaptersByGroup: Bool = false
     /// Textbook box labels ("▶ Merke.", "Definition:", "Klinischer Fall")
     /// in narration text. The stored chapter text is never
     /// modified — only what gets read aloud.
@@ -1052,7 +1149,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         case piperNoiseScale, piperNoiseW
         case preferredCloneEngine, omniVoiceSteps
         case appearanceMode, textSizeStep, accent, glassIntensity, motionMode, flowBackgroundEnabled, appLanguage, powerModeOnAdapter, powerModeOnBattery
-        case soundEffectsEnabled, owlPostEnabled, loadingQuipsEnabled, lesserDogEnabled, pixelMode, unlockedAchievements, dogPets
+        case soundEffectsEnabled, owlPostEnabled, loadingQuipsEnabled, lesserDogEnabled, trenchRunEnabled, pixelMode, unlockedAchievements, dogPets
         case sidebarGrouping
         case kokoroGermanVoice, kokoroGermanSpeed, kokoroThorstenSpeed
         case supertonicVoice, supertonicSpeed, supertonicSteps, v5SpeedDefaultsRevision, supertonicChunkCharacters, supertonicPauseSeconds, ttsParallelWorkers
@@ -1064,9 +1161,11 @@ struct AppSettings: Codable, Sendable, Equatable {
         case customLLMBaseURL, customLLMModel, customLLMGeneration, customLLMParallelRequests, llmPerModelGeneration, llmModelProfiles, llmSchemaOptOutModels
         case omlxGeneration, lmStudioGeneration, omlxParallelRequests, lmStudioParallelRequests
         case llmContextLimitTokens, llmRequestTimeoutSeconds, llmConnectionTimeoutSeconds
-        case llmVisionTimeoutSeconds, llmVisionThinkingMode, llmVisionModelOverride, correctImplausibleServerPresets
+        case llmVisionTimeoutSeconds, llmVisionThinkingMode
+        case omlxVisionModel, lmStudioVisionModel, customLLMVisionModel
+        case visionEndpointMode, visionProvider, visionBaseURL, visionAPIKey, visionModel
         case defaultOutputFormat, outputBaseFolderPath, outputFolderTemplate
-        case keepChapterAudioAfterPackaging, boxLabelHandling, speakHeadingNumbers
+        case keepChapterAudioAfterPackaging, bundleM4BChaptersByGroup, boxLabelHandling, speakHeadingNumbers
         case mp3Quality, aacBitrateKbps, loudnessNormalizationEnabled, loudnessMode, audioEnhancementEnabled, audioDefaultsRevision
         case loudnessTargetLUFS, loudnessTruePeakDB, loudnessRangeLU
         case voicePreviewSentenceCount, voicePreviewMaxCharacters
@@ -1082,6 +1181,11 @@ struct AppSettings: Codable, Sendable, Equatable {
         case bookTuning, paperTuning, reportTuning
         case autoSplitEnabled, autoSplitTargetCharacters
         case autoStartOMLX, autoUnloadOMLXAfterPass
+        case autoStartLMStudio, autoUnloadLMStudioAfterPass
+    }
+
+    private enum LegacyCodingKeys: String, CodingKey {
+        case llmVisionModelOverride
     }
 
     init(from decoder: Decoder) throws {
@@ -1183,6 +1287,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         owlPostEnabled = try container.decodeIfPresent(Bool.self, forKey: .owlPostEnabled) ?? d.owlPostEnabled
         loadingQuipsEnabled = try container.decodeIfPresent(Bool.self, forKey: .loadingQuipsEnabled) ?? d.loadingQuipsEnabled
         lesserDogEnabled = try container.decodeIfPresent(Bool.self, forKey: .lesserDogEnabled) ?? d.lesserDogEnabled
+        trenchRunEnabled = try container.decodeIfPresent(Bool.self, forKey: .trenchRunEnabled) ?? d.trenchRunEnabled
         pixelMode = try container.decodeIfPresent(Bool.self, forKey: .pixelMode) ?? d.pixelMode
         unlockedAchievements = try container.decodeIfPresent([String: Date].self, forKey: .unlockedAchievements) ?? d.unlockedAchievements
         dogPets = try container.decodeIfPresent(Int.self, forKey: .dogPets) ?? d.dogPets
@@ -1214,10 +1319,29 @@ struct AppSettings: Codable, Sendable, Equatable {
         llmConnectionTimeoutSeconds = try container.decodeIfPresent(Double.self, forKey: .llmConnectionTimeoutSeconds) ?? d.llmConnectionTimeoutSeconds
         llmVisionTimeoutSeconds = try container.decodeIfPresent(Double.self, forKey: .llmVisionTimeoutSeconds) ?? d.llmVisionTimeoutSeconds
         llmVisionThinkingMode = try container.decodeIfPresent(LLMThinkingMode.self, forKey: .llmVisionThinkingMode) ?? d.llmVisionThinkingMode
-        correctImplausibleServerPresets = try container.decodeIfPresent(Bool.self, forKey: .correctImplausibleServerPresets) ?? d.correctImplausibleServerPresets
-        llmVisionModelOverride = try container.decodeIfPresent(String.self, forKey: .llmVisionModelOverride) ?? d.llmVisionModelOverride
+        omlxVisionModel = try container.decodeIfPresent(String.self, forKey: .omlxVisionModel) ?? d.omlxVisionModel
+        lmStudioVisionModel = try container.decodeIfPresent(String.self, forKey: .lmStudioVisionModel) ?? d.lmStudioVisionModel
+        customLLMVisionModel = try container.decodeIfPresent(String.self, forKey: .customLLMVisionModel) ?? d.customLLMVisionModel
+        // Migrate legacy single `llmVisionModelOverride` into the active provider's vision slot so existing setups keep their chosen vision model.
+        let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
+        if let oldVision = try legacy.decodeIfPresent(String.self, forKey: .llmVisionModelOverride),
+           !oldVision.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           omlxVisionModel.isEmpty, lmStudioVisionModel.isEmpty, customLLMVisionModel.isEmpty {
+            switch llmProvider {
+            case .omlx: omlxVisionModel = oldVision
+            case .lmStudio: lmStudioVisionModel = oldVision
+            case .custom: customLLMVisionModel = oldVision
+            }
+        }
+        visionEndpointMode = try container.decodeIfPresent(VisionEndpointMode.self, forKey: .visionEndpointMode) ?? d.visionEndpointMode
+        visionProvider = try container.decodeIfPresent(LLMProviderID.self, forKey: .visionProvider) ?? d.visionProvider
+        visionBaseURL = try container.decodeIfPresent(String.self, forKey: .visionBaseURL) ?? d.visionBaseURL
+        visionAPIKey = try container.decodeIfPresent(String.self, forKey: .visionAPIKey) ?? d.visionAPIKey
+        visionModel = try container.decodeIfPresent(String.self, forKey: .visionModel) ?? d.visionModel
         autoStartOMLX = try container.decodeIfPresent(Bool.self, forKey: .autoStartOMLX) ?? d.autoStartOMLX
         autoUnloadOMLXAfterPass = try container.decodeIfPresent(Bool.self, forKey: .autoUnloadOMLXAfterPass) ?? d.autoUnloadOMLXAfterPass
+        autoStartLMStudio = try container.decodeIfPresent(Bool.self, forKey: .autoStartLMStudio) ?? d.autoStartLMStudio
+        autoUnloadLMStudioAfterPass = try container.decodeIfPresent(Bool.self, forKey: .autoUnloadLMStudioAfterPass) ?? d.autoUnloadLMStudioAfterPass
 
         defaultOutputFormat = try container.decodeIfPresent(OutputFormat.self, forKey: .defaultOutputFormat) ?? d.defaultOutputFormat
         mp3Quality = try container.decodeIfPresent(Int.self, forKey: .mp3Quality) ?? d.mp3Quality
@@ -1238,6 +1362,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         outputBaseFolderPath = try container.decodeIfPresent(String.self, forKey: .outputBaseFolderPath) ?? d.outputBaseFolderPath
         outputFolderTemplate = try container.decodeIfPresent(OutputFolderTemplate.self, forKey: .outputFolderTemplate) ?? d.outputFolderTemplate
         keepChapterAudioAfterPackaging = try container.decodeIfPresent(Bool.self, forKey: .keepChapterAudioAfterPackaging) ?? d.keepChapterAudioAfterPackaging
+        bundleM4BChaptersByGroup = try container.decodeIfPresent(Bool.self, forKey: .bundleM4BChaptersByGroup) ?? d.bundleM4BChaptersByGroup
         boxLabelHandling = try container.decodeIfPresent(BoxLabelHandling.self, forKey: .boxLabelHandling) ?? d.boxLabelHandling
         speakHeadingNumbers = try container.decodeIfPresent(Bool.self, forKey: .speakHeadingNumbers) ?? d.speakHeadingNumbers
 

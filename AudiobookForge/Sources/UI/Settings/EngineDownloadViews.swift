@@ -152,25 +152,42 @@ enum ComponentRunner {
 /// heard first; this is the place to see what is there and free space.
 struct EngineInventoryList: View {
     @Environment(SettingsStore.self) private var settingsStore
-    @State private var statuses: [EngineStatus] = []
+    @State private var statusesByEngine: [TTSEngineID: EngineStatus] = [:]
     @State private var expanded: Set<TTSEngineID> = []
     @State private var refreshToken = 0
 
+    private var orderedEngines: [TTSEngineID] {
+        EngineInventory.displayOrder + TTSEngineID.allCases.filter { !EngineInventory.displayOrder.contains($0) }
+    }
+
+    private var loadedStatuses: [EngineStatus] {
+        orderedEngines.compactMap { statusesByEngine[$0] }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if statuses.isEmpty {
-                ProgressView().controlSize(.small).padding(18)
-            }
-            ForEach(statuses) { status in
-                EngineInventoryCard(status: status, isExpanded: Binding(
-                    get: { expanded.contains(status.engine) },
-                    set: { if $0 { expanded.insert(status.engine) } else { expanded.remove(status.engine) } }
-                ), allStatuses: statuses)
+            ForEach(orderedEngines) { engine in
+                if let status = statusesByEngine[engine] {
+                    EngineInventoryCard(status: status, isExpanded: Binding(
+                        get: { expanded.contains(engine) },
+                        set: { if $0 { expanded.insert(engine) } else { expanded.remove(engine) } }
+                    ), allStatuses: loadedStatuses)
+                } else {
+                    EngineInventorySkeletonCard(engine: engine)
+                }
             }
         }
         .task(id: refreshToken) {
             let settings = settingsStore.settings
-            statuses = await Task.detached(priority: .utility) { EngineInventory.all(settings: settings) }.value
+            let engines = orderedEngines
+            for engine in engines {
+                if Task.isCancelled { return }
+                let status = await Task.detached(priority: .utility) {
+                    EngineInventory.status(of: engine, settings: settings)
+                }.value
+                if Task.isCancelled { return }
+                statusesByEngine[engine] = status
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .engineInventoryChanged)) { _ in refreshToken += 1 }
         #if DEBUG
@@ -179,6 +196,33 @@ struct EngineInventoryList: View {
             expanded = Set(list.split(separator: ",").compactMap { TTSEngineID(rawValue: String($0)) })
         }
         #endif
+    }
+}
+
+private struct EngineInventorySkeletonCard: View {
+    let engine: TTSEngineID
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            ProgressView().controlSize(.mini)
+                .frame(width: 16, height: 16)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(verbatim: engine.shortName).flowFont(.callout, weight: .semibold)
+                    StatusBadge(
+                        text: "\(engine.shortLicense)\(engine.licenseUse == .nonCommercial ? " · " + L("NC") : "")",
+                        systemImage: engine.licenseUse == .nonCommercial ? "exclamationmark.triangle.fill" : "checkmark.seal.fill",
+                        tint: engine.licenseUse == .nonCommercial ? .orange : .secondary
+                    )
+                }
+                Text(L("Prüfe Status & Größe …"))
+                    .flowFont(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer(minLength: 8)
+        }
+        .padding(14)
+        .flowSurface(cornerRadius: Theme.Radius.row)
     }
 }
 

@@ -31,6 +31,10 @@ enum PlaybackProgressStore {
         return try? JSONDecoder().decode(Saved.self, from: data)
     }
 
+    static func remove(bookID: UUID, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(bookID))
+    }
+
     /// Absolute listened seconds for a saved position, given the book's
     /// chapter durations in narration order.
     static func listenedSeconds(_ saved: Saved, chapterDurations: [Double]) -> Double {

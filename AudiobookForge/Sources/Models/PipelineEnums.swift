@@ -265,23 +265,16 @@ extension TTSEngineID {
         "\(shortName) (\(shortLicense))"
     }
 
-    /// Approximate synthesis throughput hint for cloning engines.
+    /// Chip-agnostic synthesis speed tier label for cloning engines.
     var cloneSpeedHint: String {
-        switch self {
-        case .reverb: return "~25×"
-        case .zonos3: return "~10×"
-        case .pocketTTS: return "~14×"
-        case .voxCPM2: return "~4×"
-        case .ming3: return "~4×"
-        case .omniVoice: return "~2×"
-        default: return ""
-        }
+        guard supportsCloning else { return "" }
+        return VoiceSpeed.forEngine(self).label
     }
 
-    /// detailed clone menu label with exact license and approximate throughput.
+    /// Detailed clone menu label with exact license and chip-agnostic speed tier.
     var cloneMenuLabel: String {
         let speedHint = cloneSpeedHint
-        return speedHint.isEmpty ? "\(shortName) · \(shortLicense)" : "\(shortName) · \(shortLicense) (\(speedHint))"
+        return speedHint.isEmpty ? "\(shortName) · \(shortLicense)" : "\(shortName) · \(shortLicense) · \(speedHint)"
     }
 
     /// short exact license name for the discreet card footer ("Apache 2.0", "MIT", "CC BY-NC 4.0" …).

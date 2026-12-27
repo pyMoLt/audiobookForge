@@ -2,6 +2,29 @@
 
 All notable changes to **AudiobookForge** are documented in this file.
 
+## [5.2.1] - 2026-12-27
+
+### Added
+- **Duplicate import detection**: importing a PDF or EPUB that is already in your library (same path, same filename & size, or same title & author) prompts you to open the existing book, re-voice it, or import a new copy anyway.
+- **Complete & safe book deletion**: deleting a book from the sidebar, Continue Listening, or the bookcase now offers *Delete Everything (incl. Audiobook Files)* alongside *Remove from Library Only* — with strict safety guards ensuring your original PDF/EPUB and shared folders are never touched.
+- **Graphical two-column chapter editor & parent sections (*Oberkapitel*)**: preserves top-level PDF outline sections as collapsible groups in the player and workshop; adds 1-click smart splitting (*Split into 2/3 parts*, *Split at subheadings*) in Review and a redesigned chapter editor with visual timeline, drag-and-drop reordering and merging, multi-select merge, movable paragraph boundary bars (`↑`/`↓`), and `⌘Z` undo.
+- **Share & Export sheet**: available from the player `•••` menu and right-click menus on finished books — previews and optionally bundles fine chapter marks into parent sections via lossless `ffmpeg -c:a copy` remuxing (or MP3 chapter ZIPs), customizes metadata/cover, and shares directly via macOS AirDrop / Share (`NSSharingServicePicker`) or *Save Copy*. Settings → Output also lets you choose parent-section bundling as default for M4B/M4A exports.
+- **Dedicated Vision endpoint & LM Studio lifecycle**: choose a Vision model from the fetched model dropdown under *AI & Summary* or configure a separate Vision server under *Images* (with its own Keychain API key). Automatic start and post-AI unload/stop before TTS now work for both **oMLX** and **LM Studio** (`lms` CLI).
+- **AI Trench Run**: during image description and AI summarization, a code-drawn pixel starfighter flies along trench sectors toward a pixel battle station (0 % CPU when paused / reduced motion; toggleable in Appearance → Fun & Easter Eggs). The *Very Long Dog* stays for speech synthesis.
+- **1-click shelving & Auto-Sort on the desk banner**: compact librarian cat banner with a direct *Auto-Sort* toggle and a 1-click arrow beside each waiting book to file it into its suggested category.
+
+### Changed
+- **Voice picker popover in Review**: replaces the flat native *Change* menu with the grouped pill popover featuring inline audio previews (using a passage from the current book), search, language switching, and proper custom-voice names.
+- **Chip-agnostic cloning speed tiers**: clone engine pickers now display neutral speed symbols and tiers alongside the exact license instead of hardcoded M5-specific multipliers.
+- **Cleaner AI settings**: removed the personal oMLX preset override toggle; *Server decides* now applies cleanly across all backends.
+- **Small UI improvements**: matched button sizing for *Record / Import* and *Describe* in Voices, clear DE/EN auto RAM limit readout in Performance, `~`-abbreviated output path in Output, instant engine list skeleton with async size loading in Engines & Downloads, and no duplicate menu indicator on custom voice cards.
+
+### Fixed
+- **Bookshelf & spine colors**: fixed swapped red/blue pixel channels in `ShelfTextureCache` so wood renders warm brown and red/blue spines keep their true colors.
+- **Voice Gallery gender filter**: fixed broken localized string comparison so *Female* and *Male* filters return matching voices.
+- **Full localization & clean workshop log**: localized all remaining German UI labels, progress strings, error messages, storage labels, diagnostics entries (including CoreML Supertonic and optional engines), and live mini-terminal output into English, and changed the English *Standard* button label to *Default*.
+- **Achievement accuracy**: fixed six edge cases across `Achievement.earned` and `ShelfDeskStore` (unfinished/zero-audio guard, narrated-only chapters for *Answer 42* & *Long Neck*, complete durations for *Espresso*, output language for *Polyglot*, deduplicated distinct titles & non-generic authors for *Fan Club*, unique shelved books for *Library Cat*), fixed XXL text clipping, and added a confirmed *Reset* button.
+
 ## [5.2.0] - 2026-12-16
 
 ### Added

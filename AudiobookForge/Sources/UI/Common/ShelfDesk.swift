@@ -15,8 +15,9 @@ final class ShelfDeskStore {
 
     /// Waiting book ids, oldest first.
     private(set) var waiting: [UUID] = []
-    /// Books shelved from the desk, ever.
+    /// Unique books shelved from the desk, ever (prevents re-shelving the same book from inflating `.librarian`).
     private(set) var shelvedCount = 0
+    @ObservationIgnored private var shelvedBookIDs: Set<UUID> = []
     /// Per book: how often it was just shelved (drives its one-off hop).
     private(set) var hops: [UUID: Int] = [:]
     var autoSort = false { didSet { if autoSort != oldValue { save() } } }
@@ -30,6 +31,7 @@ final class ShelfDeskStore {
         var waiting: [UUID]
         var known: [UUID]
         var shelvedCount: Int
+        var shelvedBookIDs: [UUID]?
         var autoSort: Bool
     }
 
@@ -39,6 +41,7 @@ final class ShelfDeskStore {
             waiting = stored.waiting
             known = Set(stored.known)
             shelvedCount = stored.shelvedCount
+            shelvedBookIDs = Set(stored.shelvedBookIDs ?? [])
             autoSort = stored.autoSort
             initialized = true
         }
@@ -76,7 +79,9 @@ final class ShelfDeskStore {
         hops[id, default: 0] += 1
         guard let index = waiting.firstIndex(of: id) else { return false }
         waiting.remove(at: index)
-        shelvedCount += 1
+        if shelvedBookIDs.insert(id).inserted {
+            shelvedCount += 1
+        }
         save()
         return true
     }
@@ -88,8 +93,17 @@ final class ShelfDeskStore {
         save()
     }
 
+    /// Removes all desk bookkeeping for a deleted book.
+    func forget(_ id: UUID) {
+        let hadAny = waiting.contains(id) || known.contains(id) || hops[id] != nil
+        waiting.removeAll { $0 == id }
+        known.remove(id)
+        hops.removeValue(forKey: id)
+        if hadAny { save() }
+    }
+
     private func save() {
-        let stored = Stored(waiting: waiting, known: Array(known), shelvedCount: shelvedCount, autoSort: autoSort)
+        let stored = Stored(waiting: waiting, known: Array(known), shelvedCount: shelvedCount, shelvedBookIDs: Array(shelvedBookIDs), autoSort: autoSort)
         if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: Self.key) }
     }
 }
@@ -228,33 +242,38 @@ struct ShelfDeskView: View {
         } isTargeted: { dropTargeted = $0 }
     }
 
-    /// How many books wait, and taking every suggestion at once.
+    /// How many books wait, taking every suggestion at once, and toggling auto-sort right on the banner.
     private var header: some View {
         let count = Label {
             Text(books.count == 1 ? L("1 Buch wartet aufs Einsortieren") : String(format: L("%d Bücher warten aufs Einsortieren"), books.count))
         } icon: {
             Image(systemName: "tray.full")
         }
-        .flowFont(.callout, weight: .semibold)
+        .flowFont(.caption, weight: .semibold)
         .foregroundStyle(.white)
         .lineLimit(1)
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                count
-                acceptAll(compact: false)
-            }
             HStack(spacing: 8) {
                 count
-                acceptAll(compact: true)
+                acceptAll(compact: false)
+                autoSortButton(compact: false)
             }
-            acceptAll(compact: false)
+            HStack(spacing: 6) {
+                count
+                acceptAll(compact: true)
+                autoSortButton(compact: true)
+            }
+            HStack(spacing: 6) {
+                acceptAll(compact: false)
+                autoSortButton(compact: true)
+            }
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
-        .padding(.vertical, 5)
+        .padding(.leading, 10)
+        .padding(.trailing, 5)
+        .padding(.vertical, 4)
         // Opaque enough to read over the picture; no blur (energy).
         .background(Capsule().fill(Color.black.opacity(0.62)))
-        .padding(10)
+        .padding(8)
     }
 
     private func acceptAll(compact: Bool) -> some View {
@@ -267,13 +286,35 @@ struct ShelfDeskView: View {
                 Image(systemName: "checkmark.circle")
                     .accessibilityLabel(Text("Alle Vorschläge übernehmen"))
             } else {
-                Label("Alle Vorschläge übernehmen", systemImage: "checkmark.circle")
+                Label("Alle einsortieren", systemImage: "checkmark.circle")
                     .lineLimit(1)
             }
         }
         .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
         .environment(\.colorScheme, .dark)
-        .help("Jedes Buch in das Fach stellen, das sein Zettel vorschlägt")
+        .help(L("Jedes Buch in das Fach stellen, das sein Zettel vorschlägt"))
+    }
+
+    private func autoSortButton(compact: Bool) -> some View {
+        Button {
+            withAnimation(Theme.Motion.flow) {
+                desk.autoSort.toggle()
+                if desk.autoSort {
+                    for book in books { ShelfShelving.shelve(book, into: nil, library: libraryStore, fun: fun) }
+                }
+            }
+        } label: {
+            if compact {
+                Image(systemName: desk.autoSort ? "wand.and.stars" : "tray.and.arrow.down")
+                    .accessibilityLabel(Text(L("Automatisch zuordnen")))
+            } else {
+                Label(L("Automatisch zuordnen"), systemImage: desk.autoSort ? "wand.and.stars" : "tray.and.arrow.down")
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(FlowButtonStyle(variant: desk.autoSort ? .prominent : .subtle, size: .small))
+        .environment(\.colorScheme, .dark)
+        .help(L("Neue Bücher künftig direkt automatisch in die erkannte Kategorie einsortieren"))
     }
 
     /// Waiting books in piles on the desk, bottoms on the desk surface.
@@ -322,7 +363,8 @@ struct ShelfDeskView: View {
 
     /// A pixel-art book lying on the desk, title along its spine and the
     /// suggestion note tucked into its end; drag it onto a compartment,
-    /// right-click to shelve, click to open.
+    /// click the arrow next to it for instant auto-shelving, right-click
+    /// to choose a shelf, or click the book to open.
     private func lyingBook(_ book: BookProject, scale: CGFloat) -> some View {
         let hint = suggestion(book)
         let art = DeskBookArt.art(for: book, note: hint?.title)
@@ -333,16 +375,34 @@ struct ShelfDeskView: View {
                     ShelfShelving.shelve(book, into: target?.id, library: libraryStore, fun: fun)
                 }
             })
-        return Button { onOpen(book) } label: { pixelImage(art, scale: scale) }
-            .buttonStyle(.plain)
-            .draggable("abf-book:\(book.id.uuidString)") { pixelImage(art, scale: scale) }
-            .contextMenu {
-                Button("Öffnen", systemImage: "book") { onOpen(book) }
-                ShelvingMenuItems(shelving: shelving)
+        return HStack(spacing: 4) {
+            Button { onOpen(book) } label: { pixelImage(art, scale: scale) }
+                .buttonStyle(.plain)
+                .draggable("abf-book:\(book.id.uuidString)") { pixelImage(art, scale: scale) }
+                .contextMenu {
+                    Button("Öffnen", systemImage: "book") { onOpen(book) }
+                    ShelvingMenuItems(shelving: shelving)
+                }
+                .help(hint.map { String(format: L("Vorschlag: %@ — ziehen, Pfeil klicken oder Rechtsklick zum Einsortieren"), $0.title) } ?? book.title)
+                .accessibilityLabel(book.title)
+                .accessibilityHint(L("Buch öffnen"))
+
+            if let hint {
+                Button {
+                    withAnimation(Theme.Motion.flow) {
+                        ShelfShelving.shelve(book, into: nil, library: libraryStore, fun: fun)
+                    }
+                } label: {
+                    Image(systemName: "arrow.right.circle.fill")
+                        .appFont(size: 13, weight: .semibold)
+                        .foregroundStyle(.white)
+                        .background(Circle().fill(Color.black.opacity(0.62)))
+                }
+                .buttonStyle(PressableStyle())
+                .help(String(format: L("In „%@“ einsortieren"), hint.title))
+                .accessibilityLabel(String(format: L("In „%@“ einsortieren"), hint.title))
             }
-            .help(hint.map { "Vorschlag: \($0.title) — ziehen oder Rechtsklick zum Einsortieren" } ?? book.title)
-            .accessibilityLabel(book.title)
-            .accessibilityHint("Buch öffnen")
+        }
     }
 }
 

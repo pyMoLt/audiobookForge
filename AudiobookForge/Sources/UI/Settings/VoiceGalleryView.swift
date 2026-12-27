@@ -26,7 +26,7 @@ struct VoiceGalleryView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var preview = VoicePreviewPlayer()
 
-    private enum GenderFilter: String, CaseIterable, Identifiable {
+    enum GenderFilter: String, CaseIterable, Identifiable {
         case all = "Alle"
         case female = "Weiblich"
         case male = "Männlich"
@@ -36,6 +36,13 @@ struct VoiceGalleryView: View {
             case .all: return L("Alle Geschlechter")
             case .female: return L("Weiblich")
             case .male: return L("Männlich")
+            }
+        }
+        func matches(_ gender: VoiceGender) -> Bool {
+            switch self {
+            case .all: return true
+            case .female: return gender == .female
+            case .male: return gender == .male
             }
         }
     }
@@ -709,6 +716,7 @@ struct VoiceGalleryView: View {
                     Image(systemName: "ellipsis")
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 .fixedSize()
             }
 
@@ -808,7 +816,7 @@ struct VoiceGalleryView: View {
     private func filtered(_ profiles: [VoiceProfile]) -> [VoiceProfile] {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return profiles.filter { profile in
-            let genderOK = genderFilter == .all || profile.gender.rawValue == genderFilter.rawValue.lowercased()
+            let genderOK = genderFilter.matches(profile.gender)
             let licenseOK: Bool = {
                 switch licenseFilter {
                 case .all: return true

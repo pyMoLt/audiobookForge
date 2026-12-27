@@ -31,9 +31,13 @@ struct ContentView: View {
     @State private var selection: SidebarSelection? = .home
     /// Book whose "Neu vertonen" sheet is open.
     @State private var revoiceBook: RevoiceRequest?
+    /// Book whose "Teilen / Exportieren" sheet is open.
+    @State private var exportBook: ExportRequest?
     @State private var importError: String?
     /// Files of the running imports that failed; shown together once all are done.
     @State private var failedImports: [String] = []
+    /// Duplicate imports waiting for user confirmation (shown one at a time).
+    @State private var duplicateQueue: [PendingDuplicateImport] = []
     /// Files currently being read in (shown right away, so a large
     /// textbook doesn't look like nothing happened).
     @State private var importingFiles: [String] = []
@@ -230,36 +234,29 @@ struct ContentView: View {
             if alwaysOnTop { applyAlwaysOnTop(true) }
             if SetupAssistantView.shouldShowAutomatically { showSetup = true }
         }
-        .sheet(isPresented: $showSetup) {
-            SetupAssistantView()
-                .environment(\.flowAccent, accent)
-                .environment(\.pixelMode, settingsStore.settings.pixelMode)
-                .environment(fun)
-                .tint(accent.textColor)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openSetupAssistant)) { _ in showSetup = true }
-        .onReceive(NotificationCenter.default.publisher(for: .openSettingsPane)) { note in
-            if let raw = note.object as? String, let pane = SettingsPane(rawValue: raw) { selection = .settings(pane) }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .openRevoice)) { note in
-            if let id = note.object as? UUID { revoiceBook = RevoiceRequest(id: id) }
-        }
-        .sheet(item: $revoiceBook) { request in
-            RevoiceSheet(bookID: request.id)
-                .environment(\.flowAccent, accent)
-                .environment(\.pixelMode, settingsStore.settings.pixelMode)
-                .environment(fun)
-                .tint(accent.textColor)
-        }
+        .modifier(ContentSheetsModifier(
+            showSetup: $showSetup,
+            revoiceBook: $revoiceBook,
+            exportBook: $exportBook,
+            selection: $selection,
+            importError: $importError,
+            duplicateQueue: $duplicateQueue,
+            accent: accent,
+            pixelMode: settingsStore.settings.pixelMode,
+            fun: fun,
+            onImportConfirmed: { pending in
+                if let alreadyExtracted = pending.extractedBook {
+                    libraryStore.upsert(alreadyExtracted)
+                    selection = .book(alreadyExtracted.id)
+                } else {
+                    performImport(url: pending.match.incomingURL, skipDuplicateCheck: true)
+                }
+            }
+        ))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             playback.savePosition()
         }
         .overlay(alignment: .top) { migrationBanner }
-        .alert("Import fehlgeschlagen", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
-            Button("OK", role: .cancel) { importError = nil }
-        } message: {
-            Text(importError ?? "")
-        }
         .focusedSceneValue(\.navigateTo, { selection = $0 })
         .focusedSceneValue(\.importDocuments, importDocuments)
         #if DEBUG
@@ -358,30 +355,49 @@ struct ContentView: View {
         return (lines + (failures.count > 12 ? ["… +\(failures.count - 12)"] : [])).joined(separator: "\n\n")
     }
 
+    fileprivate struct PendingDuplicateImport: Identifiable {
+        let id = UUID()
+        let match: DuplicateImportDetector.Match
+        let extractedBook: BookProject?
+    }
+
     private func importDocuments(_ urls: [URL]) {
         for url in urls {
-            let name = url.lastPathComponent
-            importingFiles.append(name)
-            let settings = settingsStore.settings
-            Task {
-                defer {
-                    importingFiles.removeAll { $0 == name }
-                    if importingFiles.isEmpty, !failedImports.isEmpty {
-                        importError = Self.importMessage(failedImports)
-                        failedImports = []
-                    }
+            if let match = DuplicateImportDetector.findFileMatch(for: url, in: libraryStore.books) {
+                duplicateQueue.append(PendingDuplicateImport(match: match, extractedBook: nil))
+                continue
+            }
+            performImport(url: url, skipDuplicateCheck: false)
+        }
+    }
+
+    private func performImport(url: URL, skipDuplicateCheck: Bool) {
+        let name = url.lastPathComponent
+        importingFiles.append(name)
+        let settings = settingsStore.settings
+        Task {
+            defer {
+                importingFiles.removeAll { $0 == name }
+                if importingFiles.isEmpty, !failedImports.isEmpty {
+                    importError = Self.importMessage(failedImports)
+                    failedImports = []
                 }
-                do {
-                    // Off the main actor: extraction of a large textbook
-                    // takes seconds.
-                    let book = try await Task.detached(priority: .userInitiated) {
-                        try await DocumentImportService.importDocument(at: url, settings: settings)
-                    }.value
-                    libraryStore.upsert(book)
-                    selection = .book(book.id)
-                } catch {
-                    failedImports.append("\(name): \(error.localizedDescription)")
+            }
+            do {
+                // Off the main actor: extraction of a large textbook
+                // takes seconds.
+                let book = try await Task.detached(priority: .userInitiated) {
+                    try await DocumentImportService.importDocument(at: url, settings: settings)
+                }.value
+                if !skipDuplicateCheck,
+                   let match = DuplicateImportDetector.findContentMatch(for: book, in: libraryStore.books) {
+                    duplicateQueue.append(PendingDuplicateImport(match: match, extractedBook: book))
+                    return
                 }
+                libraryStore.upsert(book)
+                selection = .book(book.id)
+            } catch {
+                failedImports.append("\(name): \(error.localizedDescription)")
             }
         }
     }
@@ -491,10 +507,98 @@ extension Notification.Name {
     static let openSettingsPane = Notification.Name("ABFOpenSettingsPane")
     /// Opens "Neu vertonen" for a book; `object` is its UUID.
     static let openRevoice = Notification.Name("ABFOpenRevoice")
+    /// Opens "Teilen / Exportieren" for a book; `object` is its UUID.
+    static let openExport = Notification.Name("ABFOpenExport")
 }
 
 struct RevoiceRequest: Identifiable {
     let id: UUID
+}
+
+struct ExportRequest: Identifiable {
+    let id: UUID
+}
+
+private struct ContentSheetsModifier: ViewModifier {
+    @Binding var showSetup: Bool
+    @Binding var revoiceBook: RevoiceRequest?
+    @Binding var exportBook: ExportRequest?
+    @Binding var selection: SidebarSelection?
+    @Binding var importError: String?
+    @Binding var duplicateQueue: [ContentView.PendingDuplicateImport]
+    let accent: AppAccent
+    let pixelMode: Bool
+    let fun: FunCenter
+    let onImportConfirmed: (ContentView.PendingDuplicateImport) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showSetup) {
+                SetupAssistantView()
+                    .environment(\.flowAccent, accent)
+                    .environment(\.pixelMode, pixelMode)
+                    .environment(fun)
+                    .tint(accent.textColor)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openSetupAssistant)) { _ in showSetup = true }
+            .onReceive(NotificationCenter.default.publisher(for: .openSettingsPane)) { note in
+                if let raw = note.object as? String, let pane = SettingsPane(rawValue: raw) { selection = .settings(pane) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openRevoice)) { note in
+                if let id = note.object as? UUID { revoiceBook = RevoiceRequest(id: id) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openExport)) { note in
+                if let id = note.object as? UUID { exportBook = ExportRequest(id: id) }
+            }
+            .sheet(item: $revoiceBook) { request in
+                RevoiceSheet(bookID: request.id)
+                    .environment(\.flowAccent, accent)
+                    .environment(\.pixelMode, pixelMode)
+                    .environment(fun)
+                    .tint(accent.textColor)
+            }
+            .sheet(item: $exportBook) { request in
+                BookExportSheet(bookID: request.id)
+                    .environment(\.flowAccent, accent)
+                    .environment(\.pixelMode, pixelMode)
+                    .environment(fun)
+                    .tint(accent.textColor)
+            }
+            .alert("Import fehlgeschlagen", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+                Button("OK", role: .cancel) { importError = nil }
+            } message: {
+                Text(importError ?? "")
+            }
+            .alert(
+                String(format: L("„%@“ ist bereits in der Bibliothek"), duplicateQueue.first?.match.existingTitle ?? ""),
+                isPresented: Binding(
+                    get: { !duplicateQueue.isEmpty },
+                    set: { if !$0 && !duplicateQueue.isEmpty { duplicateQueue.removeFirst() } }
+                ),
+                presenting: duplicateQueue.first
+            ) { pending in
+                Button(L("Vorhandenes Buch öffnen")) {
+                    duplicateQueue.removeFirst()
+                    selection = .book(pending.match.existingBookID)
+                }
+                if pending.match.existingStatus == .completed {
+                    Button(L("Neu vertonen …")) {
+                        duplicateQueue.removeFirst()
+                        selection = .book(pending.match.existingBookID)
+                        revoiceBook = RevoiceRequest(id: pending.match.existingBookID)
+                    }
+                }
+                Button(L("Trotzdem neu importieren")) {
+                    duplicateQueue.removeFirst()
+                    onImportConfirmed(pending)
+                }
+                Button(L("Abbrechen"), role: .cancel) {
+                    duplicateQueue.removeFirst()
+                }
+            } message: { pending in
+                Text(String(format: L("Dieses Buch liegt bereits vor (Status: %@). Möchtest du es öffnen, neu vertonen oder trotzdem als neue Kopie importieren?"), pending.match.existingStatus.displayName))
+            }
+    }
 }
 
 extension UTType {

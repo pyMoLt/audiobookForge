@@ -123,7 +123,7 @@ final class VoiceCloneStore: @unchecked Sendable {
         let trimmedDescription = voiceDescription?.trimmingCharacters(in: .whitespacesAndNewlines)
         let clone = VoiceClone(
             id: cloneID,
-            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Eigene Stimme" : name.trimmingCharacters(in: .whitespacesAndNewlines),
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L("Eigene Stimme") : name.trimmingCharacters(in: .whitespacesAndNewlines),
             languageCode: languageCode,
             refText: refText.trimmingCharacters(in: .whitespacesAndNewlines),
             audioFileName: fileName,

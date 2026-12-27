@@ -11,7 +11,10 @@ struct ReviewView: View {
     /// Expanded outline groups; nil = default (long outlines start collapsed).
     @State private var expandedGroups: Set<String>?
     @State private var showVoiceGallery = false
+    @State private var showVoicePopover = false
     @State private var splitEditorTargetChapterID: UUID? = nil
+    @State private var groupEditChapterID: UUID? = nil
+    @State private var groupEditText: String = ""
     @State private var preparationReport: PreparationReport?
     @State private var detectedImagesCountCached: Int?
 
@@ -236,10 +239,17 @@ struct ReviewView: View {
         }
     }
 
-    /// Narrator card: who reads this book, with direct choice + gallery.
+    /// Narrator card: who reads this book, with direct popover + inline previews & gallery.
     private var voiceCard: some View {
-        let profile = VoiceCatalog.profile(for: VoiceID(engine: book.engineID, voice: book.voice))
+        let currentID = VoiceID(engine: book.engineID, voice: book.voice)
+        let profile = VoiceCatalog.profile(for: currentID)
+        let clone = VoiceCloneStore.shared.clone(forVoice: book.voice)
         let voices = TTSEngineFactory.availableVoices(for: book.engineID)
+        let displayName = clone?.name
+            ?? profile?.displayName
+            ?? voices.first(where: { $0.id == book.voice })?.displayName
+            ?? book.voice
+        let speed = profile?.speed ?? VoiceSpeed.forEngine(book.engineID)
         return HStack(spacing: 16) {
             Image(systemName: "person.wave.2.fill")
                 .appFont(size: 18)
@@ -252,54 +262,61 @@ struct ReviewView: View {
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
                     .tracking(0.6)
-                Text(profile?.displayName ?? voices.first(where: { $0.id == book.voice })?.displayName ?? book.voice)
+                Text(displayName)
                     .flowFont(.title3)
                 HStack(spacing: 6) {
                     StatusBadge(text: book.engineID.shortName, systemImage: "cpu", tint: .secondary)
-                    if let profile {
-                        StatusBadge(text: profile.speed.label, systemImage: profile.speed.systemImage)
-                            .help(profile.speed.detail)
+                    if let clone {
+                        StatusBadge(
+                            text: clone.origin == .designed ? L("Beschriebene Stimme") : L("Eigene Stimme"),
+                            systemImage: clone.origin == .designed ? "text.quote" : "waveform",
+                            tint: .secondary
+                        )
                     }
+                    StatusBadge(text: speed.label, systemImage: speed.systemImage)
+                        .help(speed.detail)
                 }
             }
             Spacer(minLength: 12)
-            Menu {
-                Section("Engine") {
-                    ForEach(TTSEngineID.allCases) { engine in
-                        Button {
-                            update { $0.engineID = engine }
-                            if let first = TTSEngineFactory.availableVoices(for: engine).first,
-                               !TTSEngineFactory.availableVoices(for: engine).contains(where: { $0.id == book.voice }) {
-                                update { $0.voice = first.id }
-                            }
-                        } label: {
-                            if engine == book.engineID { Label(engine.shortName, systemImage: "checkmark") } else { Text(engine.shortName) }
-                        }
-                    }
-                }
-                Section("Stimme") {
-                    ForEach(voices) { voice in
-                        Button {
-                            update { $0.voice = voice.id }
-                        } label: {
-                            if voice.id == book.voice { Label(voice.displayName, systemImage: "checkmark") } else { Text(voice.displayName) }
-                        }
-                    }
-                }
-                Divider()
-                Button("In der Galerie durchhören …") { showVoiceGallery = true }
+            Button {
+                showVoicePopover.toggle()
             } label: {
-                Text("Ändern")
-                    .flowFont(.body, weight: .semibold)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(.tint.opacity(0.13)))
-                    .foregroundStyle(.tint)
+                HStack(spacing: 5) {
+                    Text("Ändern")
+                    Image(systemName: "chevron.down")
+                        .appFont(size: 9, weight: .bold)
+                        .rotationEffect(.degrees(showVoicePopover ? 180 : 0))
+                }
+                .flowFont(.body, weight: .semibold)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(.tint.opacity(0.13)))
+                .foregroundStyle(.tint)
             }
-            .menuStyle(.button)
             .buttonStyle(.plain)
-            .menuIndicator(.hidden)
             .fixedSize()
+            .popover(isPresented: $showVoicePopover, arrowEdge: .bottom) {
+                VoiceQuickPickerPopover(
+                    selectedVoice: Binding(
+                        get: { VoiceID(engine: book.engineID, voice: book.voice) },
+                        set: { voiceID in
+                            update {
+                                $0.engineID = voiceID.engine
+                                $0.voice = voiceID.voice
+                            }
+                        }
+                    ),
+                    languageCode: book.outputLanguageCode,
+                    allowLanguageSwitch: true,
+                    previewText: RevoiceSheet.previewPassage(of: book, settings: settingsStore.settings),
+                    previewLanguageCode: book.outputLanguageCode,
+                    onOpenGallery: {
+                        showVoicePopover = false
+                        showVoiceGallery = true
+                    },
+                    onDismiss: { showVoicePopover = false }
+                )
+            }
         }
         .padding(18)
         .flowSurface(cornerRadius: Theme.Radius.row)
@@ -636,6 +653,12 @@ struct ReviewView: View {
                                 onRename: { newTitle in renameChapter(id: chapter.id, title: newTitle) },
                                 onMergeWithPrevious: index > 0 ? { mergeWithPrevious(chapterID: chapter.id) } : nil,
                                 onDelete: sorted.count > 1 ? { deleteChapter(id: chapter.id) } : nil,
+                                onSplitIntoParts: { parts in smartSplitChapter(id: chapter.id, parts: parts) },
+                                onSplitAtSubheadings: { smartSplitChapterAtSubheadings(id: chapter.id) },
+                                onSetGroupTitle: {
+                                    groupEditChapterID = chapter.id
+                                    groupEditText = chapter.groupTitle ?? ""
+                                },
                                 onSplit: {
                                     splitEditorTargetChapterID = chapter.id
                                     showSplitEditor = true
@@ -657,6 +680,24 @@ struct ReviewView: View {
             .flowSurface(cornerRadius: Theme.Radius.card)
             .sheet(isPresented: $showSplitEditor) {
                 ChapterSplitEditorView(bookID: bookID, targetChapterID: splitEditorTargetChapterID)
+            }
+            .alert(
+                L("Oberkapitel festlegen"),
+                isPresented: Binding(
+                    get: { groupEditChapterID != nil },
+                    set: { if !$0 { groupEditChapterID = nil } }
+                )
+            ) {
+                TextField(L("z. B. Teil 1 · Grundlagen (leer zum Entfernen)"), text: $groupEditText)
+                Button(L("Speichern")) {
+                    if let targetID = groupEditChapterID {
+                        setGroupTitle(chapterID: targetID, groupTitle: groupEditText)
+                    }
+                    groupEditChapterID = nil
+                }
+                Button(L("Abbrechen"), role: .cancel) { groupEditChapterID = nil }
+            } message: {
+                Text(L("Kapitel mit demselben Oberkapitel werden in der Übersicht und im Player gemeinsam gruppiert."))
             }
         }
     }
@@ -768,6 +809,39 @@ struct ReviewView: View {
             if let index = book.chapters.firstIndex(where: { $0.id == chapterID }) {
                 book.chapters[index].includeInNarration = included
             }
+        }
+    }
+
+    private func setGroupTitle(chapterID: UUID, groupTitle: String) {
+        let trimmed = groupTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        update { book in
+            if let index = book.chapters.firstIndex(where: { $0.id == chapterID }) {
+                book.chapters[index].groupTitle = trimmed.isEmpty ? nil : trimmed
+            }
+        }
+    }
+
+    private func smartSplitChapter(id: UUID, parts: Int) {
+        update { book in
+            var sorted = book.sortedChapters
+            guard let idx = sorted.firstIndex(where: { $0.id == id }) else { return }
+            let pieces = SmartChapterSplitter.split(chapter: sorted[idx], into: parts)
+            guard pieces.count > 1 else { return }
+            sorted.replaceSubrange(idx...idx, with: pieces)
+            for i in sorted.indices { sorted[i].order = i }
+            book.chapters = sorted
+        }
+    }
+
+    private func smartSplitChapterAtSubheadings(id: UUID) {
+        update { book in
+            var sorted = book.sortedChapters
+            guard let idx = sorted.firstIndex(where: { $0.id == id }) else { return }
+            let pieces = SmartChapterSplitter.splitAtDetectedSubheadings(chapter: sorted[idx])
+            guard pieces.count > 1 else { return }
+            sorted.replaceSubrange(idx...idx, with: pieces)
+            for i in sorted.indices { sorted[i].order = i }
+            book.chapters = sorted
         }
     }
 
@@ -902,6 +976,9 @@ private struct ChapterRow: View {
     var onRename: (String) -> Void
     var onMergeWithPrevious: (() -> Void)?
     var onDelete: (() -> Void)?
+    var onSplitIntoParts: ((Int) -> Void)?
+    var onSplitAtSubheadings: (() -> Void)?
+    var onSetGroupTitle: (() -> Void)?
     var onSplit: (() -> Void)?
     var onToggleNarration: (Bool) -> Void
 
@@ -983,10 +1060,23 @@ private struct ChapterRow: View {
                     Button("Auf jeden Fall vorlesen", action: { onToggleNarration(true) })
                 }
                 Button("Umbenennen") { editing = true }
+                if let onSetGroupTitle {
+                    Button(L("Oberkapitel setzen …"), action: onSetGroupTitle)
+                }
+                Divider()
+                if let onSplitIntoParts {
+                    Button(L("In 2 Teile teilen")) { onSplitIntoParts(2) }
+                    Button(L("In 3 Teile teilen")) { onSplitIntoParts(3) }
+                }
+                if let onSplitAtSubheadings,
+                   !SmartChapterSplitter.detectSubheadings(in: SmartChapterSplitter.paragraphs(of: chapter.cleanedText)).isEmpty {
+                    Button(L("An Unterüberschriften teilen"), action: onSplitAtSubheadings)
+                }
                 if let onSplit {
-                    Button("Kapitel teilen …", action: onSplit)
+                    Button(L("Im Kapitel-Editor öffnen …"), action: onSplit)
                 }
                 if let onMergeWithPrevious {
+                    Divider()
                     Button("Mit vorherigem zusammenführen", action: onMergeWithPrevious)
                 }
                 if let onDelete {

@@ -7,10 +7,21 @@ struct ProcessingView: View {
     @Environment(SettingsStore.self) private var settingsStore
     let bookID: UUID
 
+    @State private var expandedGroups: Set<String>?
+
     private var book: BookProject? { libraryStore.book(id: bookID) }
 
     var body: some View {
         if let book {
+            let progress = pipelineController.progress[bookID]
+            let isRunning = pipelineController.isRunning(bookID)
+            let isLLMPhase = progress.map { $0.stage == .describingImages || $0.stage == .summarizing } ?? false
+            let sorted = book.sortedChapters
+            let groups = ChapterOutlineGroup.make(sorted)
+            let hasCollapsibleGroups = groups.count > 1 && groups.contains(where: { $0.title != nil })
+            let expanded = resolvedExpandedGroups(groups: groups, chapters: sorted)
+            let allExpanded = hasCollapsibleGroups && groups.allSatisfy { expanded.contains($0.id) }
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     workshopHeader(book)
@@ -34,28 +45,97 @@ struct ProcessingView: View {
                         .background(Color.orange.opacity(colorScheme == .dark ? 0.22 : 0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
                     }
 
-                    if let progress = pipelineController.progress[bookID] {
+                    if let progress {
                         RunProgressPanel(progress: progress)
-                        if settingsStore.settings.loadingQuipsEnabled, pipelineController.isRunning(bookID) {
+                        if settingsStore.settings.loadingQuipsEnabled, isRunning {
                             LoadingQuipLine()
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("Inhalt")
                                 .appFont(size: 24, weight: .semibold, design: .serif)
                             let ready = book.chapters.filter { $0.audioStatus == .ready }.count
-                            Text("\(ready) von \(book.chapters.count) Kapiteln eingesprochen")
+                            Text(String(format: L("%d von %d Kapiteln eingesprochen"), ready, book.chapters.count))
                                 .flowFont(.callout)
                                 .foregroundStyle(.secondary)
+                            Spacer()
+                            if hasCollapsibleGroups {
+                                Button {
+                                    withAnimation(.snappy(duration: 0.2)) {
+                                        expandedGroups = allExpanded ? [] : Set(groups.map(\.id))
+                                    }
+                                } label: {
+                                    Label(
+                                        allExpanded ? L("Alle zuklappen") : L("Alle aufklappen"),
+                                        systemImage: allExpanded ? "rectangle.compress.vertical" : "rectangle.expand.vertical"
+                                    )
+                                }
+                                .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
+                            }
                         }
-                        ChapterTimelineView(chapters: book.chapters)
+
+                        if isLLMPhase, settingsStore.settings.trenchRunEnabled, let progress {
+                            let stepsDone = progress.stage == .describingImages ? progress.imagesDone : progress.llmCallsDone
+                            let stepsTotal = progress.stage == .describingImages ? progress.imagesTotal : progress.llmCallsTotal
+                            TrenchRunTimeline(
+                                stage: progress.stage,
+                                fraction: progress.phaseFraction,
+                                stepsDone: stepsDone,
+                                stepsTotal: stepsTotal,
+                                isRunning: isRunning
+                            )
                             .padding(14)
                             .flowSurface(cornerRadius: Theme.Radius.card)
+                        } else {
+                            ChapterTimelineView(chapters: book.chapters)
+                                .padding(14)
+                                .flowSurface(cornerRadius: Theme.Radius.card)
+                        }
+
                         LazyVStack(spacing: 0) {
-                            ForEach(Array(book.sortedChapters.enumerated()), id: \.element.id) { index, chapter in
-                                ChapterProgressRow(index: index, chapter: chapter)
+                            ForEach(groups) { group in
+                                let isOpen = group.title == nil || !hasCollapsibleGroups || expanded.contains(group.id)
+                                if let groupTitle = group.title, !groupTitle.isEmpty {
+                                    let slice = sorted[group.range]
+                                    let doneCount = slice.filter { $0.audioStatus == .ready }.count
+                                    Button {
+                                        toggleGroup(group, groups: groups, chapters: sorted)
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            if hasCollapsibleGroups {
+                                                Image(systemName: "chevron.right")
+                                                    .appFont(size: 10, weight: .bold)
+                                                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                                                    .foregroundStyle(.tertiary)
+                                                    .frame(width: 14)
+                                            }
+                                            Text(groupTitle)
+                                                .flowFont(.caption, weight: .semibold)
+                                                .foregroundStyle(.secondary)
+                                                .textCase(.uppercase)
+                                                .tracking(0.8)
+                                                .lineLimit(1)
+                                            Spacer()
+                                            Text("\(doneCount)/\(slice.count)")
+                                                .flowFont(.caption)
+                                                .monospacedDigit()
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        .padding(.horizontal, 18)
+                                        .padding(.top, group.range.lowerBound == 0 ? 6 : 14)
+                                        .padding(.bottom, 6)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(!hasCollapsibleGroups)
+                                }
+                                if isOpen {
+                                    ForEach(group.range, id: \.self) { index in
+                                        ChapterProgressRow(index: index, chapter: sorted[index])
+                                    }
+                                }
                             }
                         }
                         .padding(.vertical, 8)
@@ -68,11 +148,29 @@ struct ProcessingView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollEdgeEffectHidden(true, for: .top)
-        .scrollIndicators(.never)
+            .scrollIndicators(.never)
             .navigationTitle(book.title)
         } else {
             EmptyStateCard(systemImage: "questionmark.folder", title: "Buch nicht gefunden")
         }
+    }
+
+    private func resolvedExpandedGroups(groups: [ChapterOutlineGroup], chapters: [Chapter]) -> Set<String> {
+        if let expandedGroups { return expandedGroups }
+        if chapters.count <= ChapterOutlineGroup.collapseThreshold {
+            return Set(groups.map(\.id))
+        }
+        if let activeIdx = chapters.firstIndex(where: { $0.audioStatus == .synthesizing || $0.audioStatus == .summarizing }),
+           let activeGroup = groups.first(where: { $0.range.contains(activeIdx) }) {
+            return [activeGroup.id]
+        }
+        return groups.first.map { [$0.id] } ?? []
+    }
+
+    private func toggleGroup(_ group: ChapterOutlineGroup, groups: [ChapterOutlineGroup], chapters: [Chapter]) {
+        var current = resolvedExpandedGroups(groups: groups, chapters: chapters)
+        if current.contains(group.id) { current.remove(group.id) } else { current.insert(group.id) }
+        withAnimation(.snappy(duration: 0.2)) { expandedGroups = current }
     }
 
     /// The book being made: its cover fills up like fresh ink.
@@ -102,7 +200,7 @@ struct ProcessingView: View {
             .animation(.easeInOut(duration: 0.6), value: fraction)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(book.status == .paused ? "In der Werkstatt · pausiert" : (isRunning ? "In der Werkstatt" : "Wird vorbereitet"))
+                Text(book.status == .paused ? L("In der Werkstatt · pausiert") : (isRunning ? L("In der Werkstatt") : L("Wird vorbereitet")))
                     .flowFont(.caption, weight: .semibold)
                     .foregroundStyle(book.status == .paused ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tint))
                     .textCase(.uppercase)
@@ -195,11 +293,8 @@ private struct ChapterProgressRow: View {
     }
 }
 
-
 /// Live run progress: overall bar with percent/ETA, phase stepper, the
-/// current phase's details, and a tail of the run log. Refreshes once per
-/// second for the elapsed/remaining clocks; everything else is driven by
-/// `PipelineController.progress` updates.
+/// current phase's details, and a clean localized tail of the run log.
 private struct RunProgressPanel: View {
     let progress: RunProgress
 
@@ -214,15 +309,15 @@ private struct RunProgressPanel: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         if let total = progress.estimatedTotalRemainingSeconds {
-                            Text("Fertig in ca. \(DurationFormatter.short(total))")
+                            Text(String(format: L("Fertig in ca. %@"), DurationFormatter.short(total)))
                                 .font(.headline)
-                            Text("um \(Date().addingTimeInterval(total).formatted(date: .omitted, time: .shortened)) Uhr")
+                            Text(String(format: L("um %@ Uhr"), Date().addingTimeInterval(total).formatted(date: .omitted, time: .shortened)))
                                 .foregroundStyle(.secondary)
                         }
-                        Text("Verstrichen \(DurationFormatter.short(progress.elapsed))")
+                        Text(String(format: L("Verstrichen %@"), DurationFormatter.short(progress.elapsed)))
                             .foregroundStyle(.secondary)
                         if let remaining = progress.estimatedRemainingSeconds {
-                            Text("Aktuelle Phase noch ca. \(DurationFormatter.short(remaining))")
+                            Text(String(format: L("Aktuelle Phase noch ca. %@"), DurationFormatter.short(remaining)))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -236,9 +331,9 @@ private struct RunProgressPanel: View {
                 phaseDetails
 
                 if !progress.recentLog.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
                         ForEach(Array(progress.recentLog.suffix(6).enumerated()), id: \.offset) { _, line in
-                            Text(line)
+                            Text(cleanTerminalLine(line))
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -253,6 +348,15 @@ private struct RunProgressPanel: View {
             .padding(22)
             .flowSurface(cornerRadius: Theme.Radius.card)
         }
+    }
+
+    /// Normalizes indented log prefixes (e.g. `    -> `) into crisp bullets for the mini-terminal.
+    private func cleanTerminalLine(_ line: String) -> String {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("-> ") {
+            return "› " + trimmed.dropFirst(3)
+        }
+        return trimmed
     }
 
     private var phaseStepper: some View {
@@ -279,18 +383,22 @@ private struct RunProgressPanel: View {
     private var phaseDetails: some View {
         switch progress.stage {
         case .describingImages:
-            detailRow(title: "Bildpass", value: "\(progress.imagesDone) von \(progress.imagesTotal) Abbildungen", fraction: progress.phaseFraction)
+            detailRow(
+                title: L("Bildpass"),
+                value: String(format: L("%d von %d Abbildungen"), progress.imagesDone, progress.imagesTotal),
+                fraction: progress.phaseFraction
+            )
         case .summarizing:
             VStack(alignment: .leading, spacing: 6) {
                 detailRow(
-                    title: "KI-Zusammenfassung",
+                    title: L("KI-Zusammenfassung"),
                     value: progress.llmCallsTotal > 0
-                        ? "\(progress.llmCallsDone)/\(progress.llmCallsTotal) Aufrufe · \(progress.llmCharactersDone / 1000)k/\(progress.llmCharactersTotal / 1000)k Zeichen"
+                        ? String(format: L("%d/%d Aufrufe · %dk/%dk Zeichen"), progress.llmCallsDone, progress.llmCallsTotal, progress.llmCharactersDone / 1000, progress.llmCharactersTotal / 1000)
                         : progress.detail,
                     fraction: progress.llmCallsTotal > 0 ? progress.phaseFraction : nil
                 )
                 if let tps = progress.llmTokensPerSecond {
-                    Text(String(format: "Generierung: %.0f Tokens/s", tps))
+                    Text(String(format: L("Generierung: %.0f Tokens/s"), tps))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -298,16 +406,16 @@ private struct RunProgressPanel: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(progress.sortedActiveChapters, id: \.index) { chapter in
                     detailRow(
-                        title: "Kapitel \(chapter.index + 1)",
+                        title: String(format: L("Kapitel %d"), chapter.index + 1),
                         value: workerDetail(chapter),
                         fraction: chapter.fraction
                     )
                 }
                 HStack(spacing: 16) {
-                    Text("Kapitel \(progress.chaptersCompleted) von \(progress.chapterCount) fertig")
-                    Text("Audio: \(DurationFormatter.short(progress.producedAudioSeconds)) von ca. \(DurationFormatter.short(progress.estimatedTotalAudioSeconds))")
+                    Text(String(format: L("Kapitel %d von %d fertig"), progress.chaptersCompleted, progress.chapterCount))
+                    Text(String(format: L("Audio: %@ von ca. %@"), DurationFormatter.short(progress.producedAudioSeconds), DurationFormatter.short(progress.estimatedTotalAudioSeconds)))
                     if let rtf = progress.realTimeFactor {
-                        Text(String(format: "%.1f× Echtzeit", 1 / max(rtf, 0.001)))
+                        Text(String(format: L("%.1f× Echtzeit"), 1 / max(rtf, 0.001)))
                     }
                 }
                 .font(.caption)
@@ -315,7 +423,7 @@ private struct RunProgressPanel: View {
                 .monospacedDigit()
             }
         case .packaging:
-            detailRow(title: "Verpacken", value: progress.detail, fraction: nil)
+            detailRow(title: L("Verpacken"), value: progress.detail, fraction: nil)
         default:
             if !progress.detail.isEmpty { Text(progress.detail).font(.callout) }
         }
@@ -337,7 +445,7 @@ private struct RunProgressPanel: View {
     private func workerDetail(_ chapter: RunProgress.ChapterProgress) -> String {
         var parts = [chapter.title]
         if let planned = chapter.plannedSegments {
-            parts.append("Segment \(chapter.segmentsDone)/\(planned)")
+            parts.append(String(format: L("Segment %d/%d"), chapter.segmentsDone, planned))
         }
         return parts.joined(separator: " · ")
     }
@@ -345,7 +453,7 @@ private struct RunProgressPanel: View {
     private func detailRow(title: String, value: String, fraction: Double?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(L(title)).flowFont(.body, weight: .semibold)
+                Text(title).flowFont(.body, weight: .semibold)
                 Text(value).flowFont(.body).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if let fraction {

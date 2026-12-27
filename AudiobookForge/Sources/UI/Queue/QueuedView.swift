@@ -34,12 +34,12 @@ struct QueuedView: View {
                         .appFont(size: 26, weight: .semibold, design: .serif)
                         .multilineTextAlignment(.center)
                     if let position {
-                        Text("Platz \(position) von \(pipelineController.queuedBookIDs.count) — wird danach automatisch eingesprochen")
+                        Text(String(format: L("Platz %d von %d — wird danach automatisch eingesprochen"), position, pipelineController.queuedBookIDs.count))
                             .flowFont(.body)
                             .foregroundStyle(.secondary)
                     }
                     if let activeID = pipelineController.activeBookID, let activeBook = libraryStore.book(id: activeID) {
-                        Label("Gerade in der Werkstatt: \(activeBook.title)", systemImage: "hammer")
+                        Label(String(format: L("Gerade in der Werkstatt: %@"), activeBook.title), systemImage: "hammer")
                             .flowFont(.callout)
                             .foregroundStyle(.secondary)
                     }
