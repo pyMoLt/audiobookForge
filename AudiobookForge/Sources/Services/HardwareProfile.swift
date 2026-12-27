@@ -47,7 +47,7 @@ enum HardwareMemoryClass: Int, Comparable, CaseIterable, Sendable {
         self == .gb64 ? "64 GB+" : "\(rawValue) GB"
     }
 
-    /// Safe auto RAM-watchdog ceiling (GB) so synthesis never exhausts unified memory.
+    /// Safe auto RAM-watchdog ceiling (GB) per memory class.
     var watchdogCeilingGB: Double {
         switch self {
         case .gb16: return 11.0
@@ -80,10 +80,37 @@ enum HardwareMemoryClass: Int, Comparable, CaseIterable, Sendable {
     }
 }
 
+/// Generation-agnostic Apple Silicon chip tier (works from M1 through M6+).
+/// Distinguishes GPU core count & memory bandwidth across Base, Pro, Max, and Ultra
+/// even when two Macs share the same RAM capacity (e.g. 24 GB Base vs. 24 GB Pro).
+enum AppleSiliconTier: String, Equatable, Sendable {
+    case base
+    case pro
+    case max
+    case ultra
+
+    static func from(chipName: String) -> AppleSiliconTier {
+        let lower = chipName.lowercased()
+        if lower.contains("ultra") { return .ultra }
+        if lower.contains("max") { return .max }
+        if lower.contains("pro") { return .pro }
+        return .base
+    }
+}
+
+/// One CPU performance level reported dynamically by `sysctl hw.perflevel{N}.name`
+/// and `hw.perflevel{N}.physicalcpu` (e.g. "Performance" + "Efficiency" on M1–M4,
+/// "Super" + "Performance" on M5 Pro/Max, "Super" + "Efficiency" on M5 Base,
+/// or 3+ tiers on future Apple Silicon generations).
+struct CoreTier: Equatable, Sendable {
+    let name: String
+    let count: Int
+}
+
 /// Optional power-saving load limiter applied exclusively in `.saver` mode.
-/// Defaults to `.full` (standard Saver behavior: 1 worker on efficiency cores).
+/// Defaults to `.full` (standard Saver behavior: 1 worker at background priority).
 /// Lower tiers add clean inter-segment pacing in bridge processes so sustained
-/// CPU/GPU draw and heat drop noticeably on battery without modifying system firmware.
+/// CPU/GPU draw, fan noise, and heat drop noticeably without modifying firmware.
 enum SaverPowerBudget: String, Codable, CaseIterable, Identifiable, Sendable {
     case full
     case quiet
@@ -109,16 +136,34 @@ enum SaverPowerBudget: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Detected Apple Silicon hardware profile used for safe defaults and recommendations.
+/// Detected Apple Silicon hardware profile used for safe defaults and recommendations
+/// across all MacBooks and Desktop Macs (iMac, Mac mini, Mac Studio, Mac Pro) from M1 to M6+.
 struct HardwareProfile: Equatable, Sendable {
     let chipName: String
     let physicalMemoryGB: Int
-    let performanceCores: Int
-    let efficiencyCores: Int
+    let coreTiers: [CoreTier]
     let totalCores: Int
+    let isDesktop: Bool
+
+    var chipTier: AppleSiliconTier {
+        AppleSiliconTier.from(chipName: chipName)
+    }
 
     var detectedMemoryClass: HardwareMemoryClass {
         HardwareMemoryClass.from(physicalMemoryGB: physicalMemoryGB)
+    }
+
+    /// True only when the chip actually exposes an Efficiency core tier
+    /// (M1–M4, M5 Base, or 3-tier chips — false on M5 Pro/Max Super+Performance chips).
+    var hasEfficiencyTier: Bool {
+        coreTiers.contains { $0.name.localizedCaseInsensitiveContains("efficiency") }
+    }
+
+    /// Core count of the lowest-power perflevel (`perflevel{last}`), used to keep
+    /// Saver-mode background workers inside the lowest tier without waking top-tier cores
+    /// (e.g. 2 E-cores on M1 Pro, 4–6 on M2–M4, 10 Performance cores on M5 Pro).
+    var lowestTierCoreCount: Int {
+        coreTiers.last?.count ?? max(1, totalCores)
     }
 
     func resolvedMemoryClass(for setting: HardwareMemoryTierSetting) -> HardwareMemoryClass {
@@ -131,17 +176,33 @@ struct HardwareProfile: Equatable, Sendable {
         }
     }
 
-    var summaryLabel: String {
-        if performanceCores > 0 && efficiencyCores > 0 {
-            return "\(chipName) · \(physicalMemoryGB) GB (\(performanceCores)P+\(efficiencyCores)E)"
-        }
-        return "\(chipName) · \(physicalMemoryGB) GB (\(totalCores) Cores)"
+    /// Safe RAM-watchdog ceiling (GB). In automatic mode, also clamps to ~72% of
+    /// actual physical RAM so 8 GB Base Macs never get an unsafe 11 GB ceiling.
+    func watchdogCeilingGB(for memoryClass: HardwareMemoryClass, isAutoTier: Bool) -> Double {
+        guard isAutoTier else { return memoryClass.watchdogCeilingGB }
+        let physicalCap = max(4.5, (Double(physicalMemoryGB) * 0.72).rounded())
+        return min(memoryClass.watchdogCeilingGB, physicalCap)
     }
 
-    /// Safe worker upper bound for `engine` given the active memory class so
-    /// smaller 16 GB / 24 GB Macs never OOM in Maximum mode.
+    /// Human-readable hardware description using the exact kernel-reported perflevel names
+    /// (e.g. `"Apple M5 Pro · 48 GB · 5 Super + 10 Performance"`,
+    /// `"Apple M4 Pro · 24 GB · 10 Performance + 4 Efficiency"`).
+    var summaryLabel: String {
+        let nonEmpty = coreTiers.filter { $0.count > 0 && !$0.name.isEmpty }
+        if !nonEmpty.isEmpty {
+            let tierList = nonEmpty.map { "\($0.count) \($0.name)" }.joined(separator: " + ")
+            return "\(chipName) · \(physicalMemoryGB) GB · \(tierList)"
+        }
+        return "\(chipName) · \(physicalMemoryGB) GB · \(totalCores) Cores"
+    }
+
+    /// Safe worker upper bound for `engine` given the active memory class, chip tier,
+    /// and physical core count so Base 8–24 GB Macs never OOM or saturate small GPUs
+    /// while Pro/Max/Ultra workstations (including Desktops) scale to full throughput.
     func maxSafeWorkers(for engine: TTSEngineID, memoryClass: HardwareMemoryClass) -> Int {
         let baseMax = engine.maxWorkers
+        let isBase = chipTier == .base
+        let isUltra = chipTier == .ultra && memoryClass == .gb64 && totalCores >= 20
         let memCap: Int
         switch (engine, memoryClass) {
         case (.appleSystem, _): memCap = 1
@@ -152,18 +213,19 @@ struct HardwareProfile: Equatable, Sendable {
         case (.ming3, .gb48): memCap = 3
         case (.ming3, .gb64): memCap = 4
         case (.voxCPM2, .gb16), (.voxCPM2, .gb24): memCap = 1
-        case (.voxCPM2, .gb48), (.voxCPM2, .gb64): memCap = 2
+        case (.voxCPM2, .gb48): memCap = 2
+        case (.voxCPM2, .gb64): memCap = isUltra ? 3 : 2
         // Medium MLX models (~1.5–3 GB per process)
         case (.reverb, .gb16): memCap = 1
-        case (.reverb, .gb24): memCap = 2
+        case (.reverb, .gb24): memCap = isBase ? 1 : 2
         case (.reverb, .gb48): memCap = 3
         case (.reverb, .gb64): memCap = 4
-        case (.zonos3, .gb16): memCap = 2
-        case (.zonos3, .gb24): memCap = 3
+        case (.zonos3, .gb16): memCap = isBase ? 1 : 2
+        case (.zonos3, .gb24): memCap = isBase ? 2 : 3
         case (.zonos3, .gb48): memCap = 6
         case (.zonos3, .gb64): memCap = 8
         case (.kokoro, .gb16), (.kokoroGerman, .gb16), (.kokoroThorsten, .gb16): memCap = 2
-        case (.kokoro, .gb24), (.kokoroGerman, .gb24), (.kokoroThorsten, .gb24): memCap = 3
+        case (.kokoro, .gb24), (.kokoroGerman, .gb24), (.kokoroThorsten, .gb24): memCap = isBase ? 2 : 3
         case (.kokoro, .gb48), (.kokoroGerman, .gb48), (.kokoroThorsten, .gb48): memCap = 6
         case (.kokoro, .gb64), (.kokoroGerman, .gb64), (.kokoroThorsten, .gb64): memCap = 6
         // In-process CoreML Neural Engine (shared model weights, ~0.8–1.5 GB)
@@ -173,44 +235,68 @@ struct HardwareProfile: Equatable, Sendable {
         // Lightweight CPU / MPS engines
         case (.pocketTTS, .gb16): memCap = 3
         case (.pocketTTS, .gb24): memCap = 5
-        case (.pocketTTS, .gb48), (.pocketTTS, .gb64): memCap = 10
+        case (.pocketTTS, .gb48): memCap = 10
+        case (.pocketTTS, .gb64): memCap = isUltra ? 12 : 10
         case (.kikiri, .gb16): memCap = 2
-        case (.kikiri, .gb24): memCap = 4
+        case (.kikiri, .gb24): memCap = isBase ? 3 : 4
         case (.kikiri, .gb48): memCap = 8
         case (.kikiri, .gb64): memCap = 10
         case (.phonon, .gb16): memCap = 6
         case (.phonon, .gb24): memCap = 8
-        case (.phonon, .gb48), (.phonon, .gb64): memCap = 12
+        case (.phonon, .gb48): memCap = 12
+        case (.phonon, .gb64): memCap = isUltra ? 16 : 12
         case (.piper, .gb16): memCap = 4
         case (.piper, .gb24): memCap = 6
-        case (.piper, .gb48), (.piper, .gb64): memCap = 12
+        case (.piper, .gb48): memCap = 12
+        case (.piper, .gb64): memCap = isUltra ? 16 : 12
         case (.kitten, .gb16): memCap = 4
         case (.kitten, .gb24): memCap = 6
-        case (.kitten, .gb48), (.kitten, .gb64): memCap = 12
+        case (.kitten, .gb48): memCap = 12
+        case (.kitten, .gb64): memCap = isUltra ? 16 : 12
         }
         let coreCap = max(1, totalCores)
         return max(1, min(baseMax, min(memCap, coreCap)))
     }
 
-    /// Recommended worker count for `engine` tailored to the active RAM class and core count.
+    /// Recommended worker count for `engine` tailored to the active RAM class, chip tier, and cores.
     func recommendedWorkers(for engine: TTSEngineID, memoryClass: HardwareMemoryClass) -> Int {
-        min(engine.recommendedWorkers, maxSafeWorkers(for: engine, memoryClass: memoryClass))
+        let safeMax = maxSafeWorkers(for: engine, memoryClass: memoryClass)
+        // Ultra desktops (20–36+ cores, 64+ GB) benefit from scaling lightweight CPU engines
+        // above the 48 GB Pro recommendation without saturating memory.
+        if chipTier == .ultra && memoryClass == .gb64 && totalCores >= 20 {
+            switch engine {
+            case .phonon, .piper, .kitten, .pocketTTS, .reverb, .ming3:
+                return safeMax
+            default:
+                break
+            }
+        }
+        return min(engine.recommendedWorkers, safeMax)
     }
 
-    /// Current machine snapshot (computed once via sysctl).
+    /// Current machine snapshot (computed once via dynamic sysctl queries).
     static let current: HardwareProfile = {
         let brand = sysctlString("machdep.cpu.brand_string") ?? "Apple Silicon"
         let memBytes = ProcessInfo.processInfo.physicalMemory
         let memGB = max(8, Int((Double(memBytes) / 1_073_741_824.0).rounded()))
-        let pCores = sysctlInt("hw.perflevel0.physicalcpu") ?? 0
-        let eCores = sysctlInt("hw.perflevel1.physicalcpu") ?? 0
         let total = max(1, ProcessInfo.processInfo.activeProcessorCount)
+
+        let levelCount = max(0, min(8, sysctlInt("hw.nperflevels") ?? 0))
+        var tiers: [CoreTier] = []
+        for idx in 0..<levelCount {
+            guard let count = sysctlInt("hw.perflevel\(idx).physicalcpu"), count > 0 else { continue }
+            let rawName = sysctlString("hw.perflevel\(idx).name")
+            let name = (rawName?.isEmpty == false) ? rawName! : "Tier \(idx)"
+            tiers.append(CoreTier(name: name, count: count))
+        }
+
+        let desktop = !PowerMonitor.detectInternalBattery()
         return HardwareProfile(
             chipName: brand,
             physicalMemoryGB: memGB,
-            performanceCores: pCores,
-            efficiencyCores: eCores,
-            totalCores: total
+            coreTiers: tiers,
+            totalCores: total,
+            isDesktop: desktop
         )
     }()
 

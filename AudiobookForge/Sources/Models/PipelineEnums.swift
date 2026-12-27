@@ -220,20 +220,20 @@ extension TTSEngineID {
     /// the former global `ttsParallelWorkers`).
     var isPreV4: Bool { [.kokoro, .piper, .kokoroGerman, .kokoroThorsten, .supertonic3, .omniVoice, .appleSystem].contains(self) }
 
-    /// Absolute upper bound offered on 64 GB+ Macs (clamped by `HardwareProfile.maxSafeWorkers`).
+    /// Absolute upper bound offered on 64 GB+ Ultra/Max Macs (clamped by `HardwareProfile.maxSafeWorkers`).
     var maxWorkers: Int {
         switch self {
-        case .phonon: return 12
-        case .pocketTTS: return 10
+        case .phonon: return 16
+        case .pocketTTS: return 12
         case .omniVoice: return 2
         case .appleSystem: return 1
         case .supertonic3, .kokoro, .kokoroGerman, .kokoroThorsten: return 6
-        case .piper: return 12
+        case .piper: return 16
         case .zonos3: return 8
         case .ming3: return 4
-        case .voxCPM2: return 2
+        case .voxCPM2: return 3
         case .reverb: return 4
-        case .kitten: return 12
+        case .kitten: return 16
         case .kikiri: return 12
         }
     }
@@ -382,17 +382,17 @@ extension TTSEngineID {
     var backendSummary: String {
         switch self {
         case .kokoro, .kokoroGerman, .kokoroThorsten, .omniVoice, .zonos3, .ming3, .voxCPM2, .reverb:
-            return L("Backend: MLX (Apple-GPU) — alle Apple-Silicon-Macs (M1–M5)")
+            return L("Backend: MLX (Apple-GPU) — alle Apple-Silicon-Macs")
         case .supertonic3:
-            return L("Backend: CoreML (Neural Engine) — alle Apple-Silicon-Macs (M1–M5); ohne CoreML-Modell über MLX (Apple-GPU)")
+            return L("Backend: CoreML (Neural Engine) — alle Apple-Silicon-Macs; ohne CoreML-Modell über MLX (Apple-GPU)")
         case .phonon:
-            return L("Backend: CPU (Rust, ptts) — alle Apple-Silicon-Macs (M1–M5)")
+            return L("Backend: CPU (Rust, ptts) — alle Apple-Silicon-Macs")
         case .pocketTTS:
-            return L("Backend: PyTorch (CPU) — alle Apple-Silicon-Macs (M1–M5)")
+            return L("Backend: PyTorch (CPU) — alle Apple-Silicon-Macs")
         case .piper, .kitten:
-            return L("Backend: ONNX Runtime (CPU) — alle Apple-Silicon-Macs (M1–M5)")
+            return L("Backend: ONNX Runtime (CPU) — alle Apple-Silicon-Macs")
         case .kikiri:
-            return L("Backend: PyTorch (Apple-GPU über Metal, sonst CPU) — alle Apple-Silicon-Macs (M1–M5)")
+            return L("Backend: PyTorch (Apple-GPU über Metal, sonst CPU) — alle Apple-Silicon-Macs")
         case .appleSystem:
             return L("Backend: macOS (AVSpeechSynthesizer) — ohne Download")
         }

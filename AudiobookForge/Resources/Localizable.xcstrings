@@ -2727,6 +2727,35 @@
         }
       }
     },
+    "1 Worker mit niedriger Priorität, kleiner Speicher, ruhende Szenen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 worker at low priority, small memory footprint, still scenes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 worker con baja prioridad, memoria reducida, escenas estáticas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 worker en basse priorité, empreinte mémoire réduite, scènes fixes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 worker a bassa priorità, memoria ridotta, scene fisse"
+          }
+        }
+      }
+    },
     "1 · Importieren": {
       "extractionState": "manual",
       "localizations": {
@@ -4728,6 +4757,35 @@
         }
       }
     },
+    "Alle Worker je Engine, volle Kernleistung, großer MLX-Cache, volle Animationen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All workers per engine, full core performance, large MLX cache, full animations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los workers por motor, máximo rendimiento de núcleos, caché MLX grande, animaciones completas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les workers par moteur, pleine puissance des cœurs, grand cache MLX, animations complètes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i worker per motore, piena potenza dei core, cache MLX ampia, animazioni complete"
+          }
+        }
+      }
+    },
     "Alle an Unterüberschriften teilen": {
       "extractionState": "manual",
       "localizations": {
@@ -6058,6 +6116,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scegli file audio"
+          }
+        }
+      }
+    },
+    "Auf Desktop-Macs standardmäßig auf Maximal. Ausgewogen und Stromsparend reduzieren Wärme, Lüftergeräusch und Last (Stromsparend rendert mit einem Worker auf Effizienzkernen). Der macOS-Stromsparmodus schaltet immer auf Stromsparend.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defaults to Maximum on Desktop Macs. Balanced and Power saving reduce heat, fan noise, and load (Power saving renders with one worker on efficiency cores). macOS Low Power Mode always switches to Power saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Mac de escritorio usa Máximo por defecto. Equilibrado y Ahorro reducen el calor, el ruido del ventilador y la carga (Ahorro usa un worker en núcleos de eficiencia). El modo de bajo consumo de macOS activa siempre Ahorro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par défaut sur Maximum sur les Mac de bureau. Équilibré et Économie réduisent la chaleur, le bruit des ventilateurs et la charge (Économie utilise un worker sur les cœurs efficaces). Le mode économie d'énergie de macOS active toujours Économie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sui Mac desktop è impostato su Massimo per default. Bilanciato e Risparmio riducono calore, rumore delle ventole e carico (Risparmio usa un worker sui core ad efficienza). Il Risparmio energetico di macOS passa sempre a Risparmio."
+          }
+        }
+      }
+    },
+    "Auf Desktop-Macs standardmäßig auf Maximal. Ausgewogen und Stromsparend reduzieren Wärme, Lüftergeräusch und Last (Stromsparend rendert mit einem Worker bei niedriger Priorität). Der macOS-Stromsparmodus schaltet immer auf Stromsparend.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defaults to Maximum on Desktop Macs. Balanced and Power saving reduce heat, fan noise, and load (Power saving renders with one worker at low priority). macOS Low Power Mode always switches to Power saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Mac de escritorio usa Máximo por defecto. Equilibrado y Ahorro reducen el calor, el ruido del ventilador y la carga (Ahorro usa un worker con baja prioridad). El modo de bajo consumo de macOS activa siempre Ahorro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par défaut sur Maximum sur les Mac de bureau. Équilibré et Économie réduisent la chaleur, le bruit des ventilateurs et la charge (Économie utilise un worker en basse priorité). Le mode économie d'énergie de macOS active toujours Économie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sui Mac desktop è impostato su Massimo per default. Bilanciato e Risparmio riducono calore, rumore delle ventole e carico (Risparmio usa un worker a bassa priorità). Il Risparmio energetico di macOS passa sempre a Risparmio."
           }
         }
       }
@@ -7483,6 +7599,35 @@
         }
       }
     },
+    "Backend: CPU (Rust, ptts) — alle Apple-Silicon-Macs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend: CPU (Rust, ptts) — all Apple Silicon Macs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor: CPU (Rust, ptts) — todos los Mac con Apple Silicon"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur : CPU (Rust, ptts) — tous les Mac Apple Silicon"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motore: CPU (Rust, ptts) — tutti i Mac Apple Silicon"
+          }
+        }
+      }
+    },
     "Backend: CPU (Rust, ptts) — alle Apple-Silicon-Macs (M1–M5)": {
       "extractionState": "manual",
       "localizations": {
@@ -7541,6 +7686,64 @@
         }
       }
     },
+    "Backend: CoreML (Neural Engine) — alle Apple-Silicon-Macs; ohne CoreML-Modell über MLX (Apple-GPU)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend: CoreML (Neural Engine) — all Apple Silicon Macs; falls back to MLX (Apple GPU) without the CoreML model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor: CoreML (Neural Engine) — todos los Mac con Apple Silicon; usa MLX (GPU de Apple) sin el modelo CoreML"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur : CoreML (Neural Engine) — tous les Mac Apple Silicon ; bascule sur MLX (GPU Apple) sans le modèle CoreML"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motore: CoreML (Neural Engine) — tutti i Mac Apple Silicon; passa a MLX (GPU Apple) senza il modello CoreML"
+          }
+        }
+      }
+    },
+    "Backend: MLX (Apple-GPU) — alle Apple-Silicon-Macs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend: MLX (Apple GPU) — all Apple Silicon Macs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor: MLX (GPU de Apple) — todos los Mac con Apple Silicon"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur : MLX (GPU Apple) — tous les Mac Apple Silicon"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motore: MLX (GPU Apple) — tutti i Mac Apple Silicon"
+          }
+        }
+      }
+    },
     "Backend: MLX (Apple-GPU) — alle Apple-Silicon-Macs (M1–M5)": {
       "extractionState": "manual",
       "localizations": {
@@ -7566,6 +7769,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Backend: MLX (GPU Apple) — tutti i Mac Apple Silicon (M1–M5)"
+          }
+        }
+      }
+    },
+    "Backend: ONNX Runtime (CPU) — alle Apple-Silicon-Macs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend: ONNX Runtime (CPU) — all Apple Silicon Macs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor: ONNX Runtime (CPU) — todos los Mac con Apple Silicon"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur : ONNX Runtime (CPU) — tous les Mac Apple Silicon"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motore: ONNX Runtime (CPU) — tutti i Mac Apple Silicon"
           }
         }
       }
@@ -7599,6 +7831,35 @@
         }
       }
     },
+    "Backend: PyTorch (Apple-GPU über Metal, sonst CPU) — alle Apple-Silicon-Macs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend: PyTorch (Apple GPU via Metal, else CPU) — all Apple Silicon Macs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor: PyTorch (GPU de Apple por Metal, si no CPU) — todos los Mac con Apple Silicon"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur : PyTorch (GPU Apple via Metal, sinon CPU) — tous les Mac Apple Silicon"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motore: PyTorch (GPU Apple via Metal, altrimenti CPU) — tutti i Mac Apple Silicon"
+          }
+        }
+      }
+    },
     "Backend: PyTorch (Apple-GPU über Metal, sonst CPU) — alle Apple-Silicon-Macs (M1–M5)": {
       "extractionState": "manual",
       "localizations": {
@@ -7624,6 +7885,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Backend: PyTorch (GPU Apple tramite Metal, altrimenti CPU) — tutti i Mac Apple Silicon (M1–M5)"
+          }
+        }
+      }
+    },
+    "Backend: PyTorch (CPU) — alle Apple-Silicon-Macs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backend: PyTorch (CPU) — all Apple Silicon Macs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor: PyTorch (CPU) — todos los Mac con Apple Silicon"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur : PyTorch (CPU) — tous les Mac Apple Silicon"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motore: PyTorch (CPU) — tutti i Mac Apple Silicon"
           }
         }
       }
@@ -11137,6 +11427,35 @@
         }
       }
     },
+    "Desktop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escritorio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bureau"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop"
+          }
+        }
+      }
+    },
     "Detail-Pausen": {
       "extractionState": "manual",
       "localizations": {
@@ -14294,6 +14613,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modalità energetiche, parallelismo per motore, richieste IA e immagini, protezione della memoria"
+          }
+        }
+      }
+    },
+    "Energiemodus": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Energy mode"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo de energía"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode d'énergie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modalità energetica"
           }
         }
       }
@@ -21544,6 +21892,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ogni motore con versione e spazio occupato; espanso, ogni componente si scarica o si rimuove. Le voci si ascoltano e installano meglio nella galleria. Phonon sul Neural Engine: in modalità «Risparmio» Phonon parla tramite il Neural Engine — appena più lento, molto più efficiente; da preparare una volta per lingua (~200 MB)."
+          }
+        }
+      }
+    },
+    "Jede Engine mit Version, Lizenz und belegtem Platz; aufgeklappt mit Backend (Apple Silicon) und Bestandteilen zum Laden oder Entfernen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each engine with version, license and disk size; expand for backend (Apple Silicon) and components to download or remove."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada motor con su versión, licencia y espacio ocupado; despliega para ver el backend (Apple Silicon) y los componentes para descargar o eliminar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque moteur avec sa version, sa licence et l'espace occupé ; dépliez pour voir le moteur d'exécution (Apple Silicon) et les composants à télécharger ou supprimer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ogni motore con versione, licenza e spazio occupato; espandi per vedere il backend (Apple Silicon) e i componenti da scaricare o rimuovere."
           }
         }
       }
@@ -32278,6 +32655,64 @@
         }
       }
     },
+    "Netzteil und Batterie getrennt. Maximal nutzt alle Worker und volle Kernleistung; Stromsparend rendert mit einem Worker auf den Effizienzkernen. Der macOS-Stromsparmodus schaltet immer auf Stromsparend.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate settings for power adapter and battery. Maximum uses all workers and full core performance; Power saving renders with one worker on efficiency cores. macOS Low Power Mode always switches to Power saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes separados para corriente y batería. Máximo usa todos los workers y el máximo rendimiento; Ahorro usa un worker en núcleos de eficiencia. El modo de bajo consumo de macOS activa siempre Ahorro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages séparés sur secteur et sur batterie. Maximum utilise tous les workers et la pleine puissance ; Économie utilise un worker sur les cœurs efficaces. Le mode économie d'énergie de macOS active toujours Économie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni separate per alimentatore e batteria. Massimo usa tutti i worker e la piena potenza; Risparmio usa un worker sui core ad efficienza. Il Risparmio energetico di macOS passa sempre a Risparmio."
+          }
+        }
+      }
+    },
+    "Netzteil und Batterie getrennt. Maximal nutzt alle Worker und volle Kernleistung; Stromsparend rendert mit einem Worker bei niedriger Priorität. Der macOS-Stromsparmodus schaltet immer auf Stromsparend.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate settings for power adapter and battery. Maximum uses all workers and full core performance; Power saving renders with one worker at low priority. macOS Low Power Mode always switches to Power saving."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes separados para corriente y batería. Máximo usa todos los workers y el máximo rendimiento; Ahorro usa un worker con baja prioridad. El modo de bajo consumo de macOS activa siempre Ahorro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages séparés sur secteur et sur batterie. Maximum utilise tous les workers et la pleine puissance ; Économie utilise un worker en basse priorité. Le mode économie d'énergie de macOS active toujours Économie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni separate per alimentatore e batteria. Massimo usa tutti i worker e la piena potenza; Risparmio usa un worker a bassa priorità. Il Risparmio energetico di macOS passa sempre a Risparmio."
+          }
+        }
+      }
+    },
     "Neu aufnehmen": {
       "extractionState": "manual",
       "localizations": {
@@ -41757,6 +42192,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modalità Risparmio standard (1 worker sui core ad efficienza senza pause extra)."
+          }
+        }
+      }
+    },
+    "Standard-Stromsparmodus (1 Worker bei niedriger Priorität ohne Zusatzpause).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard Saver mode (1 worker at low priority without extra pauses)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo Ahorro estándar (1 worker con baja prioridad sin pausas adicionales)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode Économie standard (1 worker en basse priorité sans pause supplémentaire)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modalità Risparmio standard (1 worker a bassa priorità senza pause extra)."
           }
         }
       }

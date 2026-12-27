@@ -574,7 +574,11 @@ struct AppSettings: Codable, Sendable, Equatable {
         case .kikiri: estimated = max(4.0, Double(workers) * 1.5 + 1.5)
         case .voxCPM2: estimated = max(6.0, Double(workers) * 5.0 + 2.0)
         }
-        return min(estimated, resolvedMemoryClass.watchdogCeilingGB)
+        let ceiling = HardwareProfile.current.watchdogCeilingGB(
+            for: resolvedMemoryClass,
+            isAutoTier: hardwareMemoryTier == .auto
+        )
+        return min(estimated, ceiling)
     }
 
     func effectiveRAMLimitGB(for engine: TTSEngineID, workers: Int) -> Double {

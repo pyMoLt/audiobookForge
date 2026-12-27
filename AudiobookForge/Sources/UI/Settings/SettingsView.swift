@@ -1257,17 +1257,31 @@ private struct PerformanceSettingsPane: View {
                 }
             }
 
-            PillSection("Energie", footer: "Netzteil und Batterie getrennt. Maximal nutzt alle Worker und die schnellen Kerne; Stromsparend rendert mit einem Worker auf den Effizienzkernen. Der macOS-Stromsparmodus schaltet immer auf Stromsparend.") {
-                PillRow(title: "Am Netzteil", subtitle: store.settings.powerModeOnAdapter.summary) {
+            let hasBattery = PowerMonitor.shared.hasBattery
+            let energyFooter: String = {
+                if !hasBattery {
+                    return hw.hasEfficiencyTier
+                        ? L("Auf Desktop-Macs standardmäßig auf Maximal. Ausgewogen und Stromsparend reduzieren Wärme, Lüftergeräusch und Last (Stromsparend rendert mit einem Worker auf Effizienzkernen). Der macOS-Stromsparmodus schaltet immer auf Stromsparend.")
+                        : L("Auf Desktop-Macs standardmäßig auf Maximal. Ausgewogen und Stromsparend reduzieren Wärme, Lüftergeräusch und Last (Stromsparend rendert mit einem Worker bei niedriger Priorität). Der macOS-Stromsparmodus schaltet immer auf Stromsparend.")
+                }
+                return hw.hasEfficiencyTier
+                    ? L("Netzteil und Batterie getrennt. Maximal nutzt alle Worker und volle Kernleistung; Stromsparend rendert mit einem Worker auf den Effizienzkernen. Der macOS-Stromsparmodus schaltet immer auf Stromsparend.")
+                    : L("Netzteil und Batterie getrennt. Maximal nutzt alle Worker und volle Kernleistung; Stromsparend rendert mit einem Worker bei niedriger Priorität. Der macOS-Stromsparmodus schaltet immer auf Stromsparend.")
+            }()
+            PillSection("Energie", footer: energyFooter) {
+                PillRow(title: hasBattery ? "Am Netzteil" : "Energiemodus", subtitle: store.settings.powerModeOnAdapter.summary(hasEfficiencyTier: hw.hasEfficiencyTier)) {
                     SegmentedPills(selection: $store.settings.powerModeOnAdapter,
                                    options: PowerMode.allCases.map { PillOption(value: $0, label: $0.displayName) }, size: .small)
                 }
-                PillRow(title: "Im Akkubetrieb", subtitle: store.settings.powerModeOnBattery.summary) {
-                    SegmentedPills(selection: $store.settings.powerModeOnBattery,
-                                   options: PowerMode.allCases.map { PillOption(value: $0, label: $0.displayName) }, size: .small)
+                if hasBattery {
+                    PillRow(title: "Im Akkubetrieb", subtitle: store.settings.powerModeOnBattery.summary(hasEfficiencyTier: hw.hasEfficiencyTier)) {
+                        SegmentedPills(selection: $store.settings.powerModeOnBattery,
+                                       options: PowerMode.allCases.map { PillOption(value: $0, label: $0.displayName) }, size: .small)
+                    }
                 }
+                let sourceLabel = hasBattery ? (PowerMonitor.shared.onAdapter ? L("Netzteil") : L("Batterie")) : L("Desktop")
                 PillRow(title: "Gerade aktiv", subtitle: PowerMonitor.shared.systemLowPower ? L("macOS-Stromsparmodus ist an") : nil) {
-                    Text(verbatim: "\(PowerMonitor.shared.onAdapter ? L("Netzteil") : L("Batterie")) · \(mode.displayName)")
+                    Text(verbatim: "\(sourceLabel) · \(mode.displayName)")
                         .flowFont(.callout, weight: .semibold)
                 }
             }
@@ -1368,7 +1382,9 @@ private struct PerformanceSettingsPane: View {
             ) {
                 PillSection("Energiesparmodus · Zusätzliche Drosselung", footer: "Greift ausschließlich im Profil „Stromsparend“ (sonst immer volle Leistung). Für eigene Sprach-Engines senkt eine geringere Laststufe die Dauerlast per Pause zwischen Segmenten; für oMLX wird pro Anfrage das offizielle GPU-Wattlimit mitgegeben (LM Studio und eigene Endpunkte nutzen stattdessen Einzelanfragen).") {
                     PillRow(title: "App-Last (Sprach-Engines)", subtitle: store.settings.saverPowerBudget == .full
-                            ? L("Standard-Stromsparmodus (1 Worker auf Effizienzkernen ohne Zusatzpause).")
+                            ? (hw.hasEfficiencyTier
+                                ? L("Standard-Stromsparmodus (1 Worker auf Effizienzkernen ohne Zusatzpause).")
+                                : L("Standard-Stromsparmodus (1 Worker bei niedriger Priorität ohne Zusatzpause)."))
                             : String(format: L("Begrenzt die Dauerlast der Sprach-Engines im Stromsparmodus auf ca. %d %%."), store.settings.saverPowerBudget.dutyCyclePercent)) {
                         SegmentedPills(
                             selection: $store.settings.saverPowerBudget,
@@ -1418,7 +1434,7 @@ private struct EnginesSettingsPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
-            PillSection("Installiert", footer: "Jede Engine mit Version, Lizenz und belegtem Platz; aufgeklappt mit Backend (M1–M5) und Bestandteilen zum Laden oder Entfernen.") {
+            PillSection("Installiert", footer: "Jede Engine mit Version, Lizenz und belegtem Platz; aufgeklappt mit Backend (Apple Silicon) und Bestandteilen zum Laden oder Entfernen.") {
                 EngineInventoryList()
             }
 

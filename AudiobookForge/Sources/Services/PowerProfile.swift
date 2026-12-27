@@ -25,10 +25,17 @@ enum PowerMode: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     var summary: String {
+        summary(hasEfficiencyTier: HardwareProfile.current.hasEfficiencyTier)
+    }
+
+    func summary(hasEfficiencyTier: Bool) -> String {
         switch self {
-        case .maximum: return L("Alle Worker je Engine, schnelle Kerne, großer MLX-Cache, volle Animationen")
+        case .maximum: return L("Alle Worker je Engine, volle Kernleistung, großer MLX-Cache, volle Animationen")
         case .balanced: return L("Halbe Worker (mind. 2), normale Priorität, Animationen an")
-        case .saver: return L("1 Worker auf Effizienzkernen, kleiner Speicher, ruhende Szenen")
+        case .saver:
+            return hasEfficiencyTier
+                ? L("1 Worker auf Effizienzkernen, kleiner Speicher, ruhende Szenen")
+                : L("1 Worker mit niedriger Priorität, kleiner Speicher, ruhende Szenen")
         }
     }
 
@@ -89,6 +96,9 @@ final class PowerMonitor {
     static let shared = PowerMonitor()
 
     private(set) var onAdapter = true
+    /// True on MacBooks with an internal battery; false on Desktop Macs
+    /// (iMac, Mac mini, Mac Studio, Mac Pro — even if connected to a USB UPS).
+    private(set) var hasBattery = true
     private(set) var systemLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     /// False while no window of the app is on screen (covered, minimized,
     /// on another Space, hidden). Decorative animations stop then: a
@@ -133,11 +143,32 @@ final class PowerMonitor {
         if appVisible != visible { appVisible = visible }
     }
 
+    /// Checks IOKit power sources for a built-in laptop battery (ignoring external USB UPS devices).
+    nonisolated static func detectInternalBattery() -> Bool {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else {
+            return false
+        }
+        return list.contains { source in
+            guard let desc = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any] else {
+                return false
+            }
+            return (desc[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType
+        }
+    }
+
     func refresh() {
-        let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue()
-        let type = info.flatMap { IOPSGetProvidingPowerSourceType($0)?.takeUnretainedValue() as String? }
-        // Desktops report no battery at all: treat as adapter.
-        onAdapter = type == nil || type == kIOPSACPowerValue
+        let internalBattery = Self.detectInternalBattery()
+        hasBattery = internalBattery
+        if internalBattery {
+            let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue()
+            let type = info.flatMap { IOPSGetProvidingPowerSourceType($0)?.takeUnretainedValue() as String? }
+            onAdapter = type == nil || type == kIOPSACPowerValue
+        } else {
+            // Desktop Macs (iMac, Mac mini, Mac Studio, Mac Pro) have no internal battery;
+            // they use the primary energy mode (defaults to Maximum, switchable for acoustics/thermals).
+            onAdapter = true
+        }
         systemLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
@@ -182,17 +213,17 @@ enum PowerProfile {
 /// Piper 10w × 2t oversubscribed = 111x vs 12w × 1t = 148x; Kitten 12w × 1t = 109x).
 ///
 /// Per energy profile: Maximal shares out all cores, Ausgewogen half of them,
-/// Stromsparend gives its single worker up to 4 threads on efficiency cores.
+/// Stromsparend keeps its single worker inside the lowest core tier (up to 4 threads,
+/// e.g. 2 threads on 2-E-core M1 Pro or 4 threads on M2–M5/M6) without waking top-tier cores.
 enum CPUShare {
     static func threadsPerWorker(workers: Int, mode: PowerMode = PowerProfile.current,
-                                 cores: Int = ProcessInfo.processInfo.activeProcessorCount) -> Int {
+                                 cores: Int = ProcessInfo.processInfo.activeProcessorCount,
+                                 saverCoreCap: Int = HardwareProfile.current.lowestTierCoreCount) -> Int {
         let budget: Int
         switch mode {
         case .maximum: budget = max(1, cores)
         case .balanced: budget = max(1, cores / 2)
-        // One worker on the efficiency cores (background QoS): up to 4 threads
-        // there (Piper 12.5x → 20x, Kitten 7.9x → 10.8x), still frugal.
-        case .saver: return min(4, max(1, cores))
+        case .saver: return min(4, max(1, min(cores, saverCoreCap)))
         }
         return max(1, budget / max(1, workers))
     }

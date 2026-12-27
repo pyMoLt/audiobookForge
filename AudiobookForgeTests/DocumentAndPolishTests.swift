@@ -258,25 +258,125 @@ final class DocumentAndPolishTests: XCTestCase {
         XCTAssertEqual(HardwareMemoryClass.from(physicalMemoryGB: 96), .gb64)
         XCTAssertEqual(HardwareMemoryClass.from(physicalMemoryGB: 128), .gb64)
         XCTAssertEqual(HardwareMemoryClass.from(physicalMemoryGB: 192), .gb64)
+        XCTAssertEqual(HardwareMemoryClass.from(physicalMemoryGB: 512), .gb64)
 
-        let mac16 = HardwareProfile(chipName: "Apple M3", physicalMemoryGB: 16, performanceCores: 4, efficiencyCores: 4, totalCores: 8)
-        XCTAssertEqual(mac16.maxSafeWorkers(for: .reverb, memoryClass: .gb16), 1)
-        XCTAssertEqual(mac16.maxSafeWorkers(for: .ming3, memoryClass: .gb16), 1)
-        XCTAssertEqual(mac16.maxSafeWorkers(for: .voxCPM2, memoryClass: .gb16), 1)
-        XCTAssertEqual(mac16.maxSafeWorkers(for: .kokoroGerman, memoryClass: .gb16), 2)
-        XCTAssertEqual(mac16.maxSafeWorkers(for: .phonon, memoryClass: .gb16), 6)
-        XCTAssertEqual(HardwareMemoryClass.gb16.watchdogCeilingGB, 11.0)
-        XCTAssertEqual(HardwareMemoryClass.gb16.mlxCacheMB(for: .maximum), 256)
+        // 1. M1 Base 8 GB (MacBook Air / Mac mini): physical RAM watchdog cap stays <= 6 GB
+        let m1Base8 = HardwareProfile(
+            chipName: "Apple M1",
+            physicalMemoryGB: 8,
+            coreTiers: [CoreTier(name: "Performance", count: 4), CoreTier(name: "Efficiency", count: 4)],
+            totalCores: 8,
+            isDesktop: true
+        )
+        XCTAssertEqual(m1Base8.chipTier, .base)
+        XCTAssertTrue(m1Base8.hasEfficiencyTier)
+        XCTAssertEqual(m1Base8.summaryLabel, "Apple M1 · 8 GB · 4 Performance + 4 Efficiency")
+        XCTAssertEqual(m1Base8.watchdogCeilingGB(for: .gb16, isAutoTier: true), 6.0)
+        XCTAssertEqual(m1Base8.maxSafeWorkers(for: .reverb, memoryClass: .gb16), 1)
+        XCTAssertEqual(m1Base8.maxSafeWorkers(for: .zonos3, memoryClass: .gb16), 1)
 
-        let mac48 = HardwareProfile(chipName: "Apple M5 Pro", physicalMemoryGB: 48, performanceCores: 5, efficiencyCores: 10, totalCores: 15)
-        XCTAssertEqual(mac48.recommendedWorkers(for: .phonon, memoryClass: .gb48), 12)
-        XCTAssertEqual(mac48.recommendedWorkers(for: .piper, memoryClass: .gb48), 12)
-        XCTAssertEqual(mac48.recommendedWorkers(for: .kitten, memoryClass: .gb48), 12)
-        XCTAssertEqual(mac48.recommendedWorkers(for: .pocketTTS, memoryClass: .gb48), 10)
-        XCTAssertEqual(mac48.recommendedWorkers(for: .kokoroGerman, memoryClass: .gb48), 6)
-        XCTAssertEqual(mac48.recommendedWorkers(for: .kikiri, memoryClass: .gb48), 8)
-        XCTAssertEqual(mac48.recommendedWorkers(for: .reverb, memoryClass: .gb48), 3)
-        XCTAssertEqual(mac48.recommendedWorkers(for: .ming3, memoryClass: .gb48), 3)
+        // 2. M1 Pro 16 GB (8 Performance + 2 Efficiency): Saver thread budget respects 2 E-cores
+        let m1Pro16 = HardwareProfile(
+            chipName: "Apple M1 Pro",
+            physicalMemoryGB: 16,
+            coreTiers: [CoreTier(name: "Performance", count: 8), CoreTier(name: "Efficiency", count: 2)],
+            totalCores: 10,
+            isDesktop: false
+        )
+        XCTAssertEqual(m1Pro16.chipTier, .pro)
+        XCTAssertEqual(m1Pro16.lowestTierCoreCount, 2)
+        XCTAssertEqual(CPUShare.threadsPerWorker(workers: 1, mode: .saver, cores: 10, saverCoreCap: m1Pro16.lowestTierCoreCount), 2)
+
+        // 3. M3 Base 24 GB vs M4 Pro 24 GB: Base GPU keeps tighter MLX concurrency
+        let m3Base24 = HardwareProfile(
+            chipName: "Apple M3",
+            physicalMemoryGB: 24,
+            coreTiers: [CoreTier(name: "Performance", count: 4), CoreTier(name: "Efficiency", count: 4)],
+            totalCores: 8,
+            isDesktop: false
+        )
+        let m4Pro24 = HardwareProfile(
+            chipName: "Apple M4 Pro",
+            physicalMemoryGB: 24,
+            coreTiers: [CoreTier(name: "Performance", count: 10), CoreTier(name: "Efficiency", count: 4)],
+            totalCores: 14,
+            isDesktop: true
+        )
+        XCTAssertEqual(m3Base24.maxSafeWorkers(for: .kokoroGerman, memoryClass: .gb24), 2)
+        XCTAssertEqual(m3Base24.maxSafeWorkers(for: .reverb, memoryClass: .gb24), 1)
+        XCTAssertEqual(m4Pro24.maxSafeWorkers(for: .kokoroGerman, memoryClass: .gb24), 3)
+        XCTAssertEqual(m4Pro24.maxSafeWorkers(for: .reverb, memoryClass: .gb24), 2)
+
+        // 4. M5 Base (Super + Efficiency) vs M5 Pro (Super + Performance, NO Efficiency cores!)
+        let m5Base16 = HardwareProfile(
+            chipName: "Apple M5",
+            physicalMemoryGB: 16,
+            coreTiers: [CoreTier(name: "Super", count: 4), CoreTier(name: "Efficiency", count: 6)],
+            totalCores: 10,
+            isDesktop: false
+        )
+        XCTAssertEqual(m5Base16.summaryLabel, "Apple M5 · 16 GB · 4 Super + 6 Efficiency")
+        XCTAssertTrue(m5Base16.hasEfficiencyTier)
+
+        let m5Pro48 = HardwareProfile(
+            chipName: "Apple M5 Pro",
+            physicalMemoryGB: 48,
+            coreTiers: [CoreTier(name: "Super", count: 5), CoreTier(name: "Performance", count: 10)],
+            totalCores: 15,
+            isDesktop: false
+        )
+        XCTAssertEqual(m5Pro48.summaryLabel, "Apple M5 Pro · 48 GB · 5 Super + 10 Performance")
+        XCTAssertFalse(m5Pro48.hasEfficiencyTier)
+        XCTAssertFalse(PowerMode.saver.summary(hasEfficiencyTier: m5Pro48.hasEfficiencyTier).contains("Effizienz"))
+        XCTAssertEqual(m5Pro48.recommendedWorkers(for: .phonon, memoryClass: .gb48), 12)
+        XCTAssertEqual(m5Pro48.recommendedWorkers(for: .piper, memoryClass: .gb48), 12)
+        XCTAssertEqual(m5Pro48.recommendedWorkers(for: .kitten, memoryClass: .gb48), 12)
+        XCTAssertEqual(m5Pro48.recommendedWorkers(for: .pocketTTS, memoryClass: .gb48), 10)
+        XCTAssertEqual(m5Pro48.recommendedWorkers(for: .kokoroGerman, memoryClass: .gb48), 6)
+        XCTAssertEqual(m5Pro48.recommendedWorkers(for: .kikiri, memoryClass: .gb48), 8)
+        XCTAssertEqual(m5Pro48.recommendedWorkers(for: .reverb, memoryClass: .gb48), 3)
+        XCTAssertEqual(m5Pro48.recommendedWorkers(for: .ming3, memoryClass: .gb48), 3)
+
+        // 5. Desktop Ultra workstation (M5/M6 Ultra, 256 GB, 36 cores)
+        let m5UltraDesktop = HardwareProfile(
+            chipName: "Apple M5 Ultra",
+            physicalMemoryGB: 256,
+            coreTiers: [CoreTier(name: "Super", count: 12), CoreTier(name: "Performance", count: 24)],
+            totalCores: 36,
+            isDesktop: true
+        )
+        XCTAssertEqual(m5UltraDesktop.chipTier, .ultra)
+        XCTAssertEqual(m5UltraDesktop.detectedMemoryClass, .gb64)
+        XCTAssertEqual(m5UltraDesktop.maxSafeWorkers(for: .phonon, memoryClass: .gb64), 16)
+        XCTAssertEqual(m5UltraDesktop.maxSafeWorkers(for: .piper, memoryClass: .gb64), 16)
+        XCTAssertEqual(m5UltraDesktop.maxSafeWorkers(for: .pocketTTS, memoryClass: .gb64), 12)
+        XCTAssertEqual(m5UltraDesktop.maxSafeWorkers(for: .voxCPM2, memoryClass: .gb64), 3)
+        XCTAssertEqual(m5UltraDesktop.recommendedWorkers(for: .reverb, memoryClass: .gb64), 4)
+
+        // 6. Future M6 3-tier chip (Super + Performance + Efficiency)
+        let m6Max = HardwareProfile(
+            chipName: "Apple M6 Max",
+            physicalMemoryGB: 64,
+            coreTiers: [
+                CoreTier(name: "Super", count: 6),
+                CoreTier(name: "Performance", count: 8),
+                CoreTier(name: "Efficiency", count: 4),
+            ],
+            totalCores: 18,
+            isDesktop: false
+        )
+        XCTAssertEqual(m6Max.chipTier, .max)
+        XCTAssertTrue(m6Max.hasEfficiencyTier)
+        XCTAssertEqual(m6Max.lowestTierCoreCount, 4)
+        XCTAssertEqual(m6Max.summaryLabel, "Apple M6 Max · 64 GB · 6 Super + 8 Performance + 4 Efficiency")
+
+        // 7. Live host Mac sanity: kernel-reported core tiers must sum to physical core count and never hardcode wrong letters
+        let host = HardwareProfile.current
+        XCTAssertFalse(host.coreTiers.isEmpty)
+        XCTAssertEqual(host.coreTiers.reduce(0) { $0 + $1.count }, host.totalCores)
+        for tier in host.coreTiers {
+            XCTAssertTrue(host.summaryLabel.contains("\(tier.count) \(tier.name)"))
+        }
 
         var settings = AppSettings()
         settings.hardwareMemoryTier = .gb16
@@ -295,8 +395,9 @@ final class DocumentAndPolishTests: XCTestCase {
         // Balanced shares half the cores (7 on 15-core Mac).
         XCTAssertEqual(CPUShare.threadsPerWorker(workers: 6, mode: .balanced, cores: 15), 1)
         XCTAssertEqual(CPUShare.threadsPerWorker(workers: 3, mode: .balanced, cores: 15), 2)
-        // Saver stays capped at 4 threads on efficiency cores.
-        XCTAssertEqual(CPUShare.threadsPerWorker(workers: 1, mode: .saver, cores: 15), 4)
+        // Saver stays capped at min(4, lowestTierCoreCount).
+        XCTAssertEqual(CPUShare.threadsPerWorker(workers: 1, mode: .saver, cores: 15, saverCoreCap: 10), 4)
+        XCTAssertEqual(CPUShare.threadsPerWorker(workers: 1, mode: .saver, cores: 10, saverCoreCap: 2), 2)
     }
 
     func testSaverPowerCapsApplyExclusivelyInSaverMode() {
