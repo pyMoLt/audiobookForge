@@ -39,13 +39,13 @@ final class V4EngineTests: XCTestCase {
         for engine in TTSEngineID.allCases {
             XCTAssertEqual(fresh.ttsWorkers(for: engine), reloaded?.ttsWorkers(for: engine), "\(engine.rawValue): frisch = neu geladen")
         }
-        XCTAssertEqual(fresh.ttsWorkers(for: .supertonic3), TTSEngineID.supertonic3.recommendedWorkers)
-        XCTAssertEqual(fresh.ttsWorkers(for: .kokoroGerman), TTSEngineID.kokoroGerman.recommendedWorkers)
-        XCTAssertEqual(settings.ttsWorkers(for: .phonon), TTSEngineID.phonon.recommendedWorkers)
+        XCTAssertEqual(fresh.ttsWorkers(for: .supertonic3), fresh.recommendedWorkers(for: .supertonic3))
+        XCTAssertEqual(fresh.ttsWorkers(for: .kokoroGerman), fresh.recommendedWorkers(for: .kokoroGerman))
+        XCTAssertEqual(settings.ttsWorkers(for: .phonon), settings.recommendedWorkers(for: .phonon))
         settings.ttsWorkersByEngine["phonon"] = 6
-        XCTAssertEqual(settings.ttsWorkers(for: .phonon), 6)
+        XCTAssertEqual(settings.ttsWorkers(for: .phonon), min(6, settings.maxSafeWorkers(for: .phonon)))
         settings.ttsWorkersByEngine["phonon"] = 99
-        XCTAssertEqual(settings.ttsWorkers(for: .phonon), TTSEngineID.phonon.maxWorkers)
+        XCTAssertEqual(settings.ttsWorkers(for: .phonon), settings.maxSafeWorkers(for: .phonon))
     }
 
     func testSupertonicStepsDefaultAndMigration() throws {

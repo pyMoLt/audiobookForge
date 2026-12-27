@@ -15,17 +15,40 @@ struct ReviewView: View {
     @State private var splitEditorTargetChapterID: UUID? = nil
     @State private var groupEditChapterID: UUID? = nil
     @State private var groupEditText: String = ""
+    @State private var previewChapterID: UUID? = nil
+    @State private var chapterFilter: ChapterFilter = .all
     @State private var preparationReport: PreparationReport?
     @State private var detectedImagesCountCached: Int?
 
+    private enum ChapterFilter: String, CaseIterable {
+        case all, included, excluded
+        var label: String {
+            switch self {
+            case .all: return L("Alle")
+            case .included: return L("Aktiv")
+            case .excluded: return L("Übersprungen")
+            }
+        }
+    }
+
     private var book: BookProject {
         libraryStore.book(id: bookID) ?? BookProject(title: "", author: "", sourceType: .pdf, sourceURL: URL(fileURLWithPath: "/"), chapters: [], outputFormat: .mp3Chapters, voice: "af_heart", speechSpeed: 1.0)
+    }
+
+    /// Books currently waiting in `.needsReview` for multi-book switching.
+    private var reviewBooks: [BookProject] {
+        libraryStore.books
+            .filter { $0.status == .needsReview }
+            .sorted { $0.createdAt > $1.createdAt }
     }
 
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
+                if reviewBooks.count >= 2 {
+                    multiBookReviewBar
+                }
                 manuscriptHeader
                 if let error = book.lastErrorMessage {
                     errorBanner(error)
@@ -49,6 +72,13 @@ struct ReviewView: View {
             let info = note.userInfo as? [String: String] ?? [:]
             if info["reviewExpand"] == "first" { expandedGroups = Set(ChapterOutlineGroup.make(book.sortedChapters).prefix(1).map(\.id)) }
             if let target = info["reviewScroll"] { proxy.scrollTo(target, anchor: .top) }
+            if info["splitEditor"] == "open" {
+                splitEditorTargetChapterID = book.sortedChapters.first?.id
+                showSplitEditor = true
+            }
+            if info["chapterPreview"] == "open" {
+                previewChapterID = book.sortedChapters.first?.id
+            }
         }
         #endif
         }
@@ -86,6 +116,101 @@ struct ReviewView: View {
 
     private var startLabel: String {
         L(pipelineController.isAnyBookActive ? "Zur Warteschlange" : "Hörbuch erstellen")
+    }
+
+    /// Compact horizontal switcher when multiple books are waiting in Review:
+    /// configure each book's voice/mode individually or queue them all at once.
+    private var multiBookReviewBar: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Label(
+                    String(format: L("%d Bücher bereit zur Einrichtung"), reviewBooks.count),
+                    systemImage: "books.vertical"
+                )
+                .flowFont(.caption, weight: .semibold)
+                .foregroundStyle(.tint)
+                .textCase(.uppercase)
+                .tracking(0.8)
+                Spacer()
+                Button {
+                    applyVoiceAndModeToAllReviewBooks()
+                } label: {
+                    Label(L("Stimme & Modus auf alle"), systemImage: "wand.and.stars")
+                }
+                .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
+                .help(L("Übernimmt Stimme, Engine, Tempo und Modus dieses Buchs auf alle anderen wartenden Bücher."))
+
+                Button {
+                    queueAllReviewBooks()
+                } label: {
+                    Label(L("Alle starten"), systemImage: "play.circle.fill")
+                }
+                .buttonStyle(FlowButtonStyle(variant: .prominent, size: .small))
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(reviewBooks) { candidate in
+                        let isSelected = candidate.id == bookID
+                        let voiceName = VoiceCloneStore.shared.clone(forVoice: candidate.voice)?.name
+                            ?? VoiceCatalog.profile(for: VoiceID(engine: candidate.engineID, voice: candidate.voice))?.displayName
+                            ?? candidate.engineID.shortName
+                        Button {
+                            NotificationCenter.default.post(name: .selectBookInSidebar, object: candidate.id)
+                        } label: {
+                            HStack(spacing: 8) {
+                                BookCoverView(book: candidate, width: 22)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(candidate.title)
+                                        .flowFont(.caption, weight: isSelected ? .semibold : .medium)
+                                        .lineLimit(1)
+                                    Text("\(voiceName) · \(candidate.engineID.shortName)")
+                                        .flowFont(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: 160, alignment: .leading)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(isSelected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(isSelected ? Color.accentColor.opacity(0.6) : Color.clear, lineWidth: 1.5)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .flowSurface(cornerRadius: Theme.Radius.card)
+    }
+
+    private func applyVoiceAndModeToAllReviewBooks() {
+        let source = book
+        for candidate in reviewBooks where candidate.id != source.id {
+            guard var hydrated = libraryStore.book(id: candidate.id) else { continue }
+            hydrated.engineID = source.engineID
+            hydrated.voice = source.voice
+            hydrated.speechSpeed = source.speechSpeed
+            hydrated.mode = source.mode
+            hydrated.outputFormat = source.outputFormat
+            libraryStore.upsert(hydrated)
+        }
+    }
+
+    private func queueAllReviewBooks() {
+        // Start with the currently visible book first, then enqueue the remaining waiting books.
+        let ordered = [bookID] + reviewBooks.map(\.id).filter { $0 != bookID }
+        for id in ordered {
+            if let item = libraryStore.book(id: id), !item.chapters.isEmpty {
+                pipelineController.enqueue(bookID: id)
+            }
+        }
     }
 
     /// The manuscript on the desk: cover, editable title/author, facts and
@@ -620,8 +745,16 @@ struct ReviewView: View {
                 Text("\(book.chapters.count) Kapitel")
                     .flowFont(.callout)
                     .foregroundStyle(.secondary)
+                if book.chapters.count > 20 {
+                    SegmentedPills(
+                        selection: $chapterFilter,
+                        options: ChapterFilter.allCases.map { PillOption(value: $0, label: $0.label, verbatim: true) },
+                        size: .small
+                    )
+                    .padding(.leading, 6)
+                }
                 Spacer()
-                Text("Titel anklicken zum Umbenennen · ziehen zum Umsortieren")
+                Text("Kapitel anklicken für Vorschau · Titel zum Umbenennen")
                     .flowFont(.caption)
                     .foregroundStyle(.tertiary)
                 Button {
@@ -632,9 +765,17 @@ struct ReviewView: View {
                 }
                 .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
             }
-            // Sorted once per render: before, every group heading
-            // re-sorted all chapters — per row, with hundreds of chapters.
-            let sorted = book.sortedChapters
+            let sorted = book.sortedChapters.filter { chapter in
+                switch chapterFilter {
+                case .all: return true
+                case .included:
+                    if let inc = chapter.includeInNarration { return inc }
+                    return !(chapter.matterKind.map(FrontBackMatterClassifier.suggestsSkipping) ?? false)
+                case .excluded:
+                    if let inc = chapter.includeInNarration { return !inc }
+                    return chapter.matterKind.map(FrontBackMatterClassifier.suggestsSkipping) ?? false
+                }
+            }
             let groups = ChapterOutlineGroup.make(sorted)
             LazyVStack(spacing: 0) {
                 ForEach(groups) { group in
@@ -650,6 +791,7 @@ struct ReviewView: View {
                             ChapterRow(
                                 chapter: chapter,
                                 index: index,
+                                onPreview: { previewChapterID = chapter.id },
                                 onRename: { newTitle in renameChapter(id: chapter.id, title: newTitle) },
                                 onMergeWithPrevious: index > 0 ? { mergeWithPrevious(chapterID: chapter.id) } : nil,
                                 onDelete: sorted.count > 1 ? { deleteChapter(id: chapter.id) } : nil,
@@ -679,7 +821,24 @@ struct ReviewView: View {
             .padding(.vertical, 8)
             .flowSurface(cornerRadius: Theme.Radius.card)
             .sheet(isPresented: $showSplitEditor) {
-                ChapterSplitEditorView(bookID: bookID, targetChapterID: splitEditorTargetChapterID)
+                ChapterSplitEditorView(bookID: bookID, targetChapterID: splitEditorTargetChapterID, initialBook: book)
+            }
+            .sheet(isPresented: Binding(
+                get: { previewChapterID != nil },
+                set: { if !$0 { previewChapterID = nil } }
+            )) {
+                if let id = previewChapterID, let ch = book.chapters.first(where: { $0.id == id }) {
+                    ChapterTextPreviewSheet(
+                        chapter: ch,
+                        book: book,
+                        isProcessingMode: false,
+                        onToggleNarration: { included in setNarrationIncluded(chapterID: ch.id, included: included) },
+                        onOpenSplitEditor: {
+                            splitEditorTargetChapterID = ch.id
+                            showSplitEditor = true
+                        }
+                    )
+                }
             }
             .alert(
                 L("Oberkapitel festlegen"),
@@ -973,6 +1132,7 @@ private struct ChapterGroupHeader: View {
 private struct ChapterRow: View {
     let chapter: Chapter
     let index: Int
+    var onPreview: () -> Void = {}
     var onRename: (String) -> Void
     var onMergeWithPrevious: (() -> Void)?
     var onDelete: (() -> Void)?
@@ -1041,6 +1201,16 @@ private struct ChapterRow: View {
                     .help("Wird nicht vorgelesen\(chapter.includeInNarration == nil ? " (Vorschlag der automatischen Erkennung — z. B. Inhaltsverzeichnis/Titelei)" : "")")
             }
             DottedLeader().frame(minWidth: 16)
+            Button(action: onPreview) {
+                Image(systemName: "eye")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(hovering ? 1 : 0.35)
+            .help(L("Textvorschau öffnen"))
             // Fixed width: it used to wrap one character per line.
             Text(Self.minutesLabel(chapter.cleanedText.utf8.count))
                 .flowFont(.caption)
@@ -1048,6 +1218,7 @@ private struct ChapterRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize()
+                .onTapGesture { onPreview() }
             Menu {
                 if let included = chapter.includeInNarration {
                     if included {

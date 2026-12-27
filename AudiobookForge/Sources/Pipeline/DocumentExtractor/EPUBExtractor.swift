@@ -120,6 +120,7 @@ struct EPUBExtractor: DocumentExtractor {
         let href: URL
         let fragment: String?
         let title: String
+        let groupTitle: String?
     }
 
     private func resolveTableOfContents(
@@ -168,7 +169,19 @@ struct EPUBExtractor: DocumentExtractor {
                   let href = URL(string: hrefString, relativeTo: navDirectory)?.absoluteURL
             else { return nil }
             let title = (element.stringValue ?? "").replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
-            return TOCEntry(href: stripFragment(href), fragment: href.fragment, title: title)
+            // If this <li> is nested inside an outer <li>, inherit the outer <li>'s label as Oberkapitel.
+            var parentGroup: String?
+            if let li = element.parent as? XMLElement,
+               let list = li.parent as? XMLElement,
+               let outerLI = list.parent as? XMLElement,
+               outerLI.localName == "li",
+               let outerTitle = (try? outerLI.nodes(forXPath: "./*[local-name()='a' or local-name()='span']").first?.stringValue)?
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !outerTitle.isEmpty, outerTitle != title {
+                parentGroup = outerTitle
+            }
+            return TOCEntry(href: stripFragment(href), fragment: href.fragment, title: title, groupTitle: parentGroup)
         }
     }
 
@@ -185,7 +198,15 @@ struct EPUBExtractor: DocumentExtractor {
             let title = ((try? element.nodes(forXPath: "./*[local-name()='navLabel']/*[local-name()='text']"))?.first?.stringValue ?? "")
                 .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            return TOCEntry(href: stripFragment(href), fragment: href.fragment, title: title)
+            var parentGroup: String?
+            if let outer = element.parent as? XMLElement, outer.localName == "navPoint",
+               let outerTitle = ((try? outer.nodes(forXPath: "./*[local-name()='navLabel']/*[local-name()='text']"))?.first?.stringValue)?
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !outerTitle.isEmpty, outerTitle != title {
+                parentGroup = outerTitle
+            }
+            return TOCEntry(href: stripFragment(href), fragment: href.fragment, title: title, groupTitle: parentGroup)
         }
     }
 
@@ -205,6 +226,7 @@ struct EPUBExtractor: DocumentExtractor {
 
         struct Section {
             var title: String
+            var groupTitle: String? = nil
             var textParts: [String] = []
         }
 
@@ -237,26 +259,14 @@ struct EPUBExtractor: DocumentExtractor {
             let blocks = EPUBHTMLTextExtractor.extractBlocksWithAnchors(from: data, images: images)
             guard !blocks.isEmpty else { continue }
 
-            let splitPoints: [(title: String, blockIndex: Int)] = entries.compactMap { entry -> (title: String, blockIndex: Int)? in
+            let splitPoints: [(title: String, groupTitle: String?, blockIndex: Int)] = entries.compactMap { entry -> (title: String, groupTitle: String?, blockIndex: Int)? in
                 guard let fragment = entry.fragment else {
-                    // No fragment at all — this entry addresses the whole
-                    // file (normal when it's the only entry pointing here).
-                    return (entry.title, 0)
+                    return (entry.title, entry.groupTitle, 0)
                 }
                 guard let matchIndex = blocks.firstIndex(where: { $0.ids.contains(fragment) }) else {
-                    // Anchor genuinely not found. Defaulting this to index 0
-                    // used to be actively harmful: with several entries per
-                    // file (common for a nested Book > Chapter TOC), every
-                    // entry whose anchor failed to resolve collapsed onto
-                    // the same position-0 split point, which after sorting
-                    // corrupts the ordering of every OTHER entry in this
-                    // file too and silently merges several real chapters
-                    // into one. Dropping just this one entry only costs its
-                    // own chapter boundary, and leaves every entry that DID
-                    // resolve correctly alone.
                     return nil
                 }
-                return (entry.title, matchIndex)
+                return (entry.title, entry.groupTitle, matchIndex)
             }.sorted { $0.blockIndex < $1.blockIndex }
 
             for (index, split) in splitPoints.enumerated() {
@@ -264,14 +274,14 @@ struct EPUBExtractor: DocumentExtractor {
                 guard endIndex > split.blockIndex else { continue }
                 let text = blocks[split.blockIndex..<endIndex].map(\.text).joined(separator: "\n\n")
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-                sections.append(Section(title: split.title.isEmpty ? "Kapitel \(sections.count + 1)" : split.title, textParts: [text]))
+                sections.append(Section(title: split.title.isEmpty ? "Kapitel \(sections.count + 1)" : split.title, groupTitle: split.groupTitle, textParts: [text]))
             }
         }
 
         return sections.compactMap { section -> ExtractedChapter? in
             let text = section.textParts.filter { !$0.isEmpty }.joined(separator: "\n\n")
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            return ExtractedChapter(title: section.title, text: text)
+            return ExtractedChapter(title: section.title, text: text, groupTitle: section.groupTitle)
         }
     }
 

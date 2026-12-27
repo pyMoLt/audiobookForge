@@ -82,7 +82,16 @@ struct MLXAudioEngine: TTSEngine {
         var arguments = ["-I", script.path, "--model", model.path, "--lang", language, "--plan", planURL.path,
                          "--segments-json", segmentsURL.path, "--seed", "7"] + voiceArguments
         if abs(speed - 1.0) > 0.01 { arguments += ["--speed", String(format: "%.2f", speed)] }
-        if spec.diffusionSteps > 0 { arguments += ["--steps", String(spec.diffusionSteps)] }
+        if id == .reverb {
+            if settings.reverbDiffusionSteps > 0 {
+                arguments += ["--steps", String(settings.reverbDiffusionSteps)]
+            }
+            if settings.reverbMaxSegmentCharacters > 0 {
+                arguments += ["--max-segment-chars", String(settings.reverbMaxSegmentCharacters)]
+            }
+        } else if spec.diffusionSteps > 0 {
+            arguments += ["--steps", String(spec.diffusionSteps)]
+        }
         return try await PCMBridgeRunner.run(
             executable: BridgeEnvironmentManager.shared.pythonExecutableURL,
             arguments: arguments,

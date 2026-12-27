@@ -185,26 +185,34 @@ enum ChapterAudioStatus: String, Codable, Sendable {
 }
 
 extension TTSEngineID {
-    /// Parallel chapter workers that measured fastest (M5 Pro):
-    /// CoreML Supertonic & MLX Kokoro peak at 4, CPU Pocket/kikiri/Piper scale higher.
+    /// Parallel chapter workers measured fastest on Apple Silicon (M5 Pro, 48 GB);
+    /// `HardwareProfile.recommendedWorkers(for:memoryClass:)` caps these safely on
+    /// smaller 16 GB / 24 GB Macs and lower core counts.
     var recommendedWorkers: Int {
         switch self {
-        // Phonon: 1 thread per process scales best (M5 Pro: 4 → 141x,
-        // 8 → 154x engine-only, 140x with post-processing; 2–3 threads were slower).
-        case .phonon: return 8
-        case .pocketTTS: return 6
+        // Phonon (1t/proc): 4w 137x -> 8w 143x -> 12w 155x RT.
+        case .phonon: return 12
+        // Pocket TTS (PyTorch CPU, 1t/proc, torch.no_grad): 6w 27.7x -> 10w 31.2x RT.
+        case .pocketTTS: return 10
         case .omniVoice, .appleSystem: return 1
-        case .kokoro, .kokoroGerman, .kokoroThorsten, .supertonic3: return 4
-        // Piper (bridge, threads shared out): 8 × 2 threads 179x vs 4 × 3 158x.
-        case .piper: return 8
-        case .zonos3: return 4
-        case .ming3: return 2
-        // VoxCPM2: 2 processes 3.3x vs 3.0x (GPU nearly saturated, ~3.8 GB each).
+        // Kokoro MLX (batched cache cleanup): 4w 44.4x -> 6w 50.2x RT.
+        case .kokoro, .kokoroGerman, .kokoroThorsten: return 6
+        // Supertonic 3 CoreML Neural Engine peaks around 4 workers (~181x RT).
+        case .supertonic3: return 4
+        // Piper (ONNX, floor thread share): 6w 133.5x -> 12w×1t 148.2x RT.
+        case .piper: return 12
+        // ZONOS3-Mini MLX: 4w 17.2x -> 6w 17.7x RT.
+        case .zonos3: return 6
+        // Ming-3.0 MLX: 1w 4.8x -> 2w 6.2x -> 3w 7.6x RT (+23%).
+        case .ming3: return 3
+        // VoxCPM2 MLX: 1w 2.3x -> 2w 3.3x RT (~3.8 GB/proc).
         case .voxCPM2: return 2
-        case .reverb: return 1
-        // Kitten nano (ONNX, threads shared out): 1 → 36x, 6 × 2 → 97x, 8 × 2 → 112x.
-        case .kitten: return 8
-        case .kikiri: return 6
+        // Reverb MLX (full 16 steps): 1w 30.7x -> 2w 36.6x -> 3w 39.5x RT.
+        case .reverb: return 3
+        // Kitten nano (ONNX, floor thread share): 6w 88.9x -> 12w×1t 109.1x RT.
+        case .kitten: return 12
+        // kikiri-de (MPS, atomic espeak setup + batched empty_cache): 4w 26.8x -> 8w 28.5x RT.
+        case .kikiri: return 8
         }
     }
 
@@ -212,20 +220,20 @@ extension TTSEngineID {
     /// the former global `ttsParallelWorkers`).
     var isPreV4: Bool { [.kokoro, .piper, .kokoroGerman, .kokoroThorsten, .supertonic3, .omniVoice, .appleSystem].contains(self) }
 
-    /// Upper bound offered in the settings.
+    /// Absolute upper bound offered on 64 GB+ Macs (clamped by `HardwareProfile.maxSafeWorkers`).
     var maxWorkers: Int {
         switch self {
-        case .phonon: return 8
+        case .phonon: return 12
         case .pocketTTS: return 10
         case .omniVoice: return 2
         case .appleSystem: return 1
         case .supertonic3, .kokoro, .kokoroGerman, .kokoroThorsten: return 6
-        case .piper: return 8
+        case .piper: return 12
         case .zonos3: return 8
         case .ming3: return 4
         case .voxCPM2: return 2
         case .reverb: return 4
-        case .kitten: return 10
+        case .kitten: return 12
         case .kikiri: return 12
         }
     }

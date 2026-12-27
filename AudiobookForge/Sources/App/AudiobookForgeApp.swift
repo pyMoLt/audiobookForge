@@ -119,9 +119,11 @@ private struct ImportCommand: View {
     @FocusedValue(\.importDocuments) private var importDocuments
 
     var body: some View {
-        Button("Buch importieren …") {
+        Button("Buch oder Ordner importieren …") {
             let panel = NSOpenPanel()
-            panel.allowedContentTypes = [.pdf, .epubDocument]
+            panel.allowedContentTypes = [.pdf, .epubDocument, .folder]
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = true
             panel.allowsMultipleSelection = true
             if panel.runModal() == .OK { importDocuments?(panel.urls) }
         }

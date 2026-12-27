@@ -91,8 +91,11 @@ struct LLMSettingsTabView: View {
         }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: DebugAutomation.navigate)) { note in
-            guard let sub = (note.userInfo as? [String: String])?["aiTab"] else { return }
-            if let tab = SubTab(rawValue: sub) { activeSubTab = tab }
+            let info = note.userInfo as? [String: String] ?? [:]
+            if let sub = info["aiTab"], let tab = SubTab(rawValue: sub) { activeSubTab = tab }
+            if info["expandFirstProfile"] == "1" {
+                expandedProfileID = settingsStore.settings.llmModelProfiles.first?.id
+            }
         }
         #endif
     }
@@ -249,6 +252,7 @@ struct LLMSettingsTabView: View {
                             ], size: .small)
                         }
                     }
+                    CustomChatKwargsEditor(kwargs: generationBinding(\.customChatKwargs))
                 }
 
                 PillSection("Sampling (Global / Profil)", footer: "Nicht überschriebene Werte werden nicht gesendet — der Server nutzt sein Modell-Preset. Qwen 3/4 Instruct (No-Think) empfiehlt Temperatur 0.7, Top P 0.80, Top K 20 und Presence Penalty 1.5.") {
@@ -482,14 +486,24 @@ struct LLMSettingsTabView: View {
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).strokeBorder(Color.primary.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
                 } else {
                     ForEach($store.settings.llmModelProfiles) { $profile in
-                        modelProfileCard(profile: $profile)
+                        let profileID = profile.id
+                        modelProfileCard(profile: $profile) {
+                            deleteProfile(id: profileID)
+                        }
                     }
                 }
             }
         }
     }
 
-    private func modelProfileCard(profile: Binding<LLMModelProfile>) -> some View {
+    private func deleteProfile(id: UUID) {
+        withAnimation(.snappy(duration: 0.2)) {
+            if expandedProfileID == id { expandedProfileID = nil }
+            settingsStore.settings.llmModelProfiles.removeAll { $0.id == id }
+        }
+    }
+
+    private func modelProfileCard(profile: Binding<LLMModelProfile>, onDelete: @escaping () -> Void) -> some View {
         let current = profile.wrappedValue
         let isExpanded = expandedProfileID == current.id
         let matchesActive = current.isEnabled && current.matches(modelID: settingsStore.settings.activeLLMModel)
@@ -526,6 +540,16 @@ struct LLMSettingsTabView: View {
                 .buttonStyle(.plain)
 
                 PillToggle(isOn: profile.isEnabled)
+
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                        .appFont(size: 12, weight: .medium)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(Color.primary.opacity(0.05)))
+                }
+                .buttonStyle(.plain)
+                .help(L("Profil löschen"))
             }
 
             if isExpanded {
@@ -569,12 +593,11 @@ struct LLMSettingsTabView: View {
                 OptionalDoubleRow(title: "Repetition Penalty", value: profile.options.repetitionPenalty, serverValue: nil, range: 1...2, step: 0.01)
                 OptionalIntRow(title: "Max. Ausgabetokens", value: profile.options.maxOutputTokens, serverValue: nil, range: 512...131_072, step: 512, defaultLabel: "Automatisch")
 
+                CustomChatKwargsEditor(kwargs: profile.options.customChatKwargs)
+
                 HStack {
                     Spacer()
-                    Button(role: .destructive) {
-                        settingsStore.settings.llmModelProfiles.removeAll { $0.id == current.id }
-                        if expandedProfileID == current.id { expandedProfileID = nil }
-                    } label: {
+                    Button(role: .destructive, action: onDelete) {
                         Label("Profil löschen", systemImage: "trash")
                     }
                     .buttonStyle(FlowButtonStyle(variant: .subtle, size: .small))
@@ -836,6 +859,170 @@ private struct OptionalIntRow: View {
                 }
                 PillToggle(isOn: isOverridden)
             }
+        }
+    }
+}
+
+/// Editable list of arbitrary key/value parameters forwarded either inside
+/// `chat_template_kwargs` or at the top level of the OpenAI-compatible JSON
+/// request body, so future model flags work without an app update.
+private struct CustomChatKwargsEditor: View {
+    @Binding var kwargs: [CustomChatKwarg]
+
+    private static let quickPresets: [(label: String, key: String, type: CustomChatKwarg.ValueType, value: String, placement: CustomChatKwarg.Placement)] = [
+        ("enable_thinking = false", "enable_thinking", .bool, "false", .chatTemplateKwargs),
+        ("preserve_thinking = false", "preserve_thinking", .bool, "false", .chatTemplateKwargs),
+        ("clear_thinking = true", "clear_thinking", .bool, "true", .chatTemplateKwargs),
+        ("reasoning_effort = low", "reasoning_effort", .string, "low", .topLevelBody),
+        ("frequency_penalty = 0.2", "frequency_penalty", .double, "0.2", .topLevelBody),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Eigene Chat-Parameter (chat_template_kwargs / Request-Body)")
+                        .flowFont(.callout, weight: .semibold)
+                    Text("Beliebige Schlüssel/Wert-Paare für künftige Modelle und Server-Flags.")
+                        .flowFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Menu {
+                    Button(L("Leerer Parameter")) {
+                        kwargs.append(CustomChatKwarg(key: "", valueType: .bool, rawValue: "false", placement: .chatTemplateKwargs))
+                    }
+                    Divider()
+                    ForEach(Self.quickPresets, id: \.label) { preset in
+                        Button(preset.label) {
+                            kwargs.append(CustomChatKwarg(
+                                key: preset.key,
+                                valueType: preset.type,
+                                rawValue: preset.value,
+                                placement: preset.placement
+                            ))
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus.circle.fill")
+                        Text("Parameter hinzufügen")
+                    }
+                    .flowFont(.caption, weight: .semibold)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.13)))
+                    .foregroundStyle(.tint)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+
+            if kwargs.isEmpty {
+                Text("Keine eigenen Parameter — es werden nur die Standardfelder oben gesendet.")
+                    .flowFont(.caption)
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 4)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach($kwargs) { $item in
+                        let itemID = item.id
+                        CustomChatKwargRow(item: $item) {
+                            withAnimation(.snappy(duration: 0.18)) {
+                                kwargs.removeAll { $0.id == itemID }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Color.primary.opacity(0.035)))
+    }
+}
+
+private struct CustomChatKwargRow: View {
+    @Binding var item: CustomChatKwarg
+    let onDelete: () -> Void
+
+    private var isValidValue: Bool {
+        item.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.parsedJSONValue() != nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Toggle("", isOn: $item.isEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.checkbox)
+                    .help(L("Parameter aktivieren"))
+
+                TextField(L("Schlüssel (z. B. clear_thinking)"), text: $item.key)
+                    .textFieldStyle(.flow)
+                    .appFont(size: 12, design: .monospaced)
+                    .frame(minWidth: 130, maxWidth: 190)
+
+                PillPicker(
+                    selection: $item.valueType,
+                    options: CustomChatKwarg.ValueType.allCases.map { PillOption(value: $0, label: $0.displayName) }
+                )
+
+                if item.valueType == .bool {
+                    SegmentedPills(
+                        selection: Binding(
+                            get: { (item.parsedJSONValue() as? Bool) ?? false },
+                            set: { item.rawValue = $0 ? "true" : "false" }
+                        ),
+                        options: [
+                            PillOption(value: true, label: "true", verbatim: true),
+                            PillOption(value: false, label: "false", verbatim: true),
+                        ],
+                        size: .small
+                    )
+                } else {
+                    TextField(placeholderForValue, text: $item.rawValue)
+                        .textFieldStyle(.flow)
+                        .appFont(size: 12, design: .monospaced)
+                        .frame(minWidth: 90)
+                }
+
+                PillPicker(
+                    selection: $item.placement,
+                    options: CustomChatKwarg.Placement.allCases.map { PillOption(value: $0, label: $0.displayName) }
+                )
+
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                        .appFont(size: 11, weight: .medium)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(Color.primary.opacity(0.05)))
+                }
+                .buttonStyle(.plain)
+                .help(L("Parameter entfernen"))
+            }
+            if !isValidValue {
+                Text("Ungültiger Wert für den gewählten Typ — dieser Eintrag wird beim Senden übersprungen.")
+                    .flowFont(.caption2)
+                    .foregroundStyle(.orange)
+                    .padding(.leading, 26)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.03)))
+        .opacity(item.isEnabled ? 1 : 0.6)
+    }
+
+    private var placeholderForValue: String {
+        switch item.valueType {
+        case .bool: return "false"
+        case .int: return "0"
+        case .double: return "0.5"
+        case .string: return L("Wert")
+        case .json: return #"{"key": true}"#
         }
     }
 }

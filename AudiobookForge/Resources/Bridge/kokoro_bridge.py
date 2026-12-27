@@ -21,9 +21,11 @@ be ignored by the caller.
 """
 
 import argparse
+import gc
 import json
 import os
 import sys
+import time
 
 import numpy as np
 
@@ -192,6 +194,7 @@ def main() -> int:
 
         lead_written = False
         for i, line in enumerate(lines):
+            seg_t0 = time.perf_counter()
             parts = []
             token_count = 0
             for result in model.generate(
@@ -238,8 +241,16 @@ def main() -> int:
             if pause_ms > 0:
                 pcm_out.write((silence_samples(sample_rate, pause_ms) * 32767.0).astype("<i2").tobytes())
             protocol(f"SEGMENT_DONE {i} {duration + pause_seconds:.3f}")
-            if _mlx is not None:
-                _mlx.clear_cache()
+            if (i + 1) % 20 == 0:
+                gc.collect()
+                if _mlx is not None:
+                    _mlx.clear_cache()
+            try:
+                duty = int(os.environ.get("ABF_SAVER_DUTY_PCT", "100"))
+                if 10 <= duty < 100:
+                    time.sleep(min(1.5, (time.perf_counter() - seg_t0) * (100 - duty) / float(duty)))
+            except ValueError:
+                pass
 
         if chunk_count == 0 or sample_rate is None:
             protocol("ERROR no audio segments were generated")
@@ -267,6 +278,14 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         protocol(f"ERROR generation failed: {exc}")
         return 1
+    finally:
+        try:
+            del model
+            gc.collect()
+            if _mlx is not None:
+                _mlx.clear_cache()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 if __name__ == "__main__":

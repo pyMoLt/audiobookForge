@@ -12,11 +12,23 @@ marking). Same PCM/stderr protocol as the other bridges.
 """
 
 import argparse
+import gc
 import json
 import os
 import sys
+import time
 
 SAMPLE_RATE = 24000
+
+
+def saver_pace(elapsed_s: float) -> None:
+    """Optional inter-segment yielding in Saver mode (ABF_SAVER_DUTY_PCT < 100)."""
+    try:
+        duty = int(os.environ.get("ABF_SAVER_DUTY_PCT", "100"))
+    except ValueError:
+        return
+    if 10 <= duty < 100 and elapsed_s > 0:
+        time.sleep(min(1.5, elapsed_s * (100 - duty) / float(duty)))
 
 
 def shorten_espeak_data_path() -> None:
@@ -41,8 +53,11 @@ def shorten_espeak_data_path() -> None:
         staging = short + f".tmp{os.getpid()}"
         shutil.rmtree(staging, ignore_errors=True)
         shutil.copytree(real, staging)
-        shutil.rmtree(short, ignore_errors=True)
-        os.rename(staging, short)
+        try:
+            os.rename(staging, short)
+        except OSError:
+            # Another parallel worker won the atomic rename race; clean up our staging copy.
+            shutil.rmtree(staging, ignore_errors=True)
     EspeakWrapper.set_data_path(short)
 
 
@@ -130,7 +145,9 @@ def main() -> int:
             pcm_out.write(silence(lead_in))
             cursor += lead_in / 1000
         for index, text in enumerate(segments):
+            seg_t0 = time.perf_counter()
             audio = speak(text, args.voice) if text.strip() else np.zeros(0, dtype=np.float32)
+            seg_dt = time.perf_counter() - seg_t0
             pcm_out.write((np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())
             duration = len(audio) / SAMPLE_RATE
             pause = int(pauses[index]) if index < len(pauses) else 0
@@ -140,6 +157,11 @@ def main() -> int:
             timed.append({"index": index, "startSeconds": cursor, "durationSeconds": duration, "text": text})
             cursor += duration
             log(f"SEGMENT_DONE {index} {duration:.3f}")
+            if (index + 1) % 20 == 0:
+                gc.collect()
+                if device == "mps":
+                    torch.mps.empty_cache()
+            saver_pace(seg_dt)
         tail = int(plan.get("tail_ms", 0))
         if tail > 0:
             pcm_out.write(silence(tail))
@@ -155,6 +177,14 @@ def main() -> int:
     except Exception as error:  # noqa: BLE001
         log(f"ERROR {type(error).__name__}: {error}".replace("\n", " "))
         return 1
+    finally:
+        try:
+            del tts
+            gc.collect()
+            if device == "mps":
+                torch.mps.empty_cache()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 if __name__ == "__main__":

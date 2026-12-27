@@ -5,9 +5,15 @@ import Foundation
 /// "Kapitel IV", "3. Introduction", or an all-caps short line on its own.
 enum ChapterHeadingHeuristic {
     private static let patterns: [String] = [
-        // also French, Spanish, Italian ("Chapitre", "Capítulo", "Capitolo").
-        #"^\s*(chapter|kapitel|chapitre|cap[ií]tulo|capitolo)\s+([ivxlcdm]+|\d+|[a-zà-ú]+)\b.*$"#,
-        #"^\s*(\d{1,3})[\.\)]\s+[A-ZÄÖÜ].{0,80}$"#,
+        // Standard numbered/named book chapters (DE, EN, FR, ES, IT)
+        #"^\s*(chapter|kapitel|chapitre|cap[ií]tulo|capitolo|teil|part|book|buch|section|abschnitt)\s+([ivxlcdm]+|\d+|[a-zà-ú]+)\b.{0,70}$"#,
+        // German/English ordinal book headings ("Erstes Kapitel", "First Chapter", "Prolog", "Epilog")
+        #"^\s*(erstes|zweites|drittes|viertes|fünftes|sechstes|siebtes|achtes|neuntes|zehntes|first|second|third|fourth|fifth)\s+(kapitel|chapter|teil|part)\b.{0,60}$"#,
+        #"^\s*(prolog|epilog|vorwort|nachwort|einleitung|prologue|epilogue|preface|foreword|afterword|introduction|abstract|conclusion|discussion|methods|results|background|related\s+work)\s*:?\s*$"#,
+        // Roman numeral headings ("I. Introduction", "II. Related Work")
+        #"^\s*[IVX]{1,5}\.\s+[A-ZÄÖÜ][^\n]{2,75}$"#,
+        // Numbered headings ("1. Introduction", "2.1 Methodik")
+        #"^\s*(\d{1,3}(?:\.\d{1,2}){0,2})[\.\)]\s+[A-ZÄÖÜ].{0,80}$"#,
     ]
 
     private static let compiledPatterns: [NSRegularExpression] = patterns.compactMap {

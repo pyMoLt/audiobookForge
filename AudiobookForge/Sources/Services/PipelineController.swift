@@ -236,6 +236,7 @@ final class PipelineController {
         activeBookID = bookID
         let task = Task { [weak self] in
             await self?.runFullPipeline(bookID: bookID)
+            await EngineMemoryCleaner.releaseInProcessEngines()
             await MainActor.run {
                 guard let self else { return }
                 self.finishRevoiceIfNeeded(bookID: bookID)
@@ -566,7 +567,7 @@ final class PipelineController {
         }
         defer { if let archiveRoot { try? FileManager.default.removeItem(at: archiveRoot) } }
 
-        let prompt = (length == .full ? settings.promptTemplates.visionPrompt : settings.promptTemplates.visionPromptShort)
+        let prompt = (length == .full ? settings.promptTemplates.effectiveVisionPrompt : settings.promptTemplates.effectiveVisionPromptShort)
             .replacingOccurrences(of: "{{language}}", with: languageName(for: book))
         let bookID = book.id
         let root = archiveRoot
@@ -705,12 +706,13 @@ final class PipelineController {
         }
     }
 
-    private func markChapterSynthesizing(bookID: UUID, index: Int, completedCount: Int, chaptersCount: Int) {        if var book = libraryStore.book(id: bookID), index < book.chapters.count {
+    private func markChapterSynthesizing(bookID: UUID, index: Int, completedCount: Int, chaptersCount: Int) {
+        if var book = libraryStore.book(id: bookID), index < book.chapters.count {
             book.chapters[index].audioStatus = .synthesizing
             libraryStore.upsert(book)
             updateProgress(bookID) {
                 $0.activeChapters[index] = RunProgress.ChapterProgress(index: index, title: book.chapters[index].title)
-                $0.detail = "Kapitel \(completedCount + 1)/\(chaptersCount)"
+                $0.detail = String(format: L("Kapitel %d/%d"), completedCount + 1, chaptersCount)
             }
         }
     }
@@ -745,7 +747,7 @@ final class PipelineController {
                 p.phaseFraction = Double(finishedChars) / Double(totalCharacters)
             }
             p.noteRateSample(value: p.producedAudioSeconds, synthesis: true)
-            p.detail = "Kapitel \(completedCount)/\(chaptersCount) fertig"
+            p.detail = String(format: L("Kapitel %d/%d fertig"), completedCount, chaptersCount)
         }
         return audioFile
     }
@@ -762,26 +764,30 @@ final class PipelineController {
         var initialProgress = RunProgress()
         initialProgress.phases = RunProgress.phases(hasImagePass: describesFigures(initialBook), hasSummary: initialBook.mode == .summary)
         initialProgress.stage = .extracting
-        initialProgress.detail = "Buch wird eingelesen und analysiert …"
+        initialProgress.detail = L("Buch wird eingelesen und analysiert …")
         progress[bookID] = initialProgress
         logger.onLine = { [weak self] message in
             Task { @MainActor in self?.updateProgress(bookID) { $0.appendLog(message) } }
         }
-        logger.log("Einlesen: Abbildungen, Textumfang und Sprache werden ermittelt …")
+        logger.log(L("Einlesen: Abbildungen, Textumfang und Sprache werden ermittelt …"))
 
         let snapshot = initialBook
         let analysis = await Task.detached(priority: .userInitiated) {
             PipelineController.analyze(snapshot, redetectLanguage: snapshot.languageOverride == nil)
         }.value
         if let language = analysis.detectedLanguage, language != initialBook.detectedLanguageCode {
-            logger.log("Sprache neu erkannt: \(LanguageDetector.displayName(language)) (vorher \(initialBook.detectedLanguageCode.map(LanguageDetector.displayName) ?? "unbekannt")).")
+            logger.log(String(format: L("Sprache neu erkannt: %@ (vorher %@)."), LanguageDetector.displayName(language), initialBook.detectedLanguageCode.map(LanguageDetector.displayName) ?? L("unbekannt")))
             initialBook.detectedLanguageCode = language
             if var stored = libraryStore.book(id: bookID) {
                 stored.detectedLanguageCode = language
                 libraryStore.upsert(stored)
             }
         }
-        logger.log("Sprache: \(LanguageDetector.displayName(initialBook.languageCode))\(initialBook.mode == .summary ? ", Zusammenfassung auf \(LanguageDetector.displayName(initialBook.outputLanguageCode))" : "").")
+        if initialBook.mode == .summary {
+            logger.log(String(format: L("Sprache: %@, Zusammenfassung auf %@."), LanguageDetector.displayName(initialBook.languageCode), LanguageDetector.displayName(initialBook.outputLanguageCode)))
+        } else {
+            logger.log(String(format: L("Sprache: %@."), LanguageDetector.displayName(initialBook.languageCode)))
+        }
 
         updateProgress(bookID) { p in
             p.phases = RunProgress.phases(hasImagePass: self.describesFigures(initialBook) && analysis.hasFigures, hasSummary: initialBook.mode == .summary)
@@ -908,6 +914,7 @@ final class PipelineController {
                                     $0.llmCharactersDone = snapshot.completedCharacters
                                     $0.llmCharactersTotal = snapshot.totalCharacters
                                     $0.llmTokensPerSecond = snapshot.lastTokensPerSecond ?? $0.llmTokensPerSecond
+                                    $0.llmParallelStreams = snapshot.parallelStreams
                                     $0.phaseFraction = snapshot.totalCharacters > 0 ? Double(snapshot.completedCharacters) / Double(snapshot.totalCharacters) : 0
                                     $0.detail = String(format: L("LLM-Aufruf %d/%d fertig"), snapshot.completedCalls, snapshot.totalCalls)
                                 }
@@ -927,6 +934,17 @@ final class PipelineController {
             }
 
             await unloadLocalServersBeforeTTS(providers: usedLocalProviders, settings: settingsStore.settings, logger: logger)
+
+            // Pick up any narrator change the user made during extraction, image pass,
+            // or LLM summarization right before audio synthesis starts.
+            if let latest = libraryStore.book(id: bookID) {
+                if latest.engineID != book.engineID || latest.voice != book.voice || abs(latest.speechSpeed - book.speechSpeed) > 0.001 {
+                    book.engineID = latest.engineID
+                    book.voice = latest.voice
+                    book.speechSpeed = latest.speechSpeed
+                    logger.log(String(format: L("Sprecher aktualisiert: %@ (%@)."), book.voice, book.engineID.shortName))
+                }
+            }
 
             book.currentStage = .synthesizing
             libraryStore.upsert(book)

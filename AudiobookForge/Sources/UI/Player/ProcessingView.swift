@@ -8,6 +8,9 @@ struct ProcessingView: View {
     let bookID: UUID
 
     @State private var expandedGroups: Set<String>?
+    @State private var previewChapterID: UUID?
+    @State private var showVoicePopover = false
+    @State private var showVoiceGallery = false
 
     private var book: BookProject? { libraryStore.book(id: bookID) }
 
@@ -56,8 +59,7 @@ struct ProcessingView: View {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("Inhalt")
                                 .appFont(size: 24, weight: .semibold, design: .serif)
-                            let ready = book.chapters.filter { $0.audioStatus == .ready }.count
-                            Text(String(format: L("%d von %d Kapiteln eingesprochen"), ready, book.chapters.count))
+                            Text(contentsSummaryText(book: book, progress: progress))
                                 .flowFont(.callout)
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -133,7 +135,10 @@ struct ProcessingView: View {
                                 }
                                 if isOpen {
                                     ForEach(group.range, id: \.self) { index in
-                                        ChapterProgressRow(index: index, chapter: sorted[index])
+                                        let chapter = sorted[index]
+                                        ChapterProgressRow(index: index, chapter: chapter) {
+                                            previewChapterID = chapter.id
+                                        }
                                     }
                                 }
                             }
@@ -150,9 +155,63 @@ struct ProcessingView: View {
             .scrollEdgeEffectHidden(true, for: .top)
             .scrollIndicators(.never)
             .navigationTitle(book.title)
+            .sheet(isPresented: Binding(
+                get: { previewChapterID != nil },
+                set: { if !$0 { previewChapterID = nil } }
+            )) {
+                if let id = previewChapterID, let ch = book.chapters.first(where: { $0.id == id }) {
+                    ChapterTextPreviewSheet(chapter: ch, book: book, isProcessingMode: true)
+                }
+            }
+            .sheet(isPresented: $showVoiceGallery) {
+                VoiceGalleryView(
+                    onSelect: { voiceID in
+                        updateNarrator(engine: voiceID.engine, voice: voiceID.voice)
+                    },
+                    currentVoice: VoiceID(engine: book.engineID, voice: book.voice),
+                    languageCode: book.outputLanguageCode,
+                    previewText: RevoiceSheet.previewPassage(of: book, settings: settingsStore.settings)
+                )
+            }
         } else {
             EmptyStateCard(systemImage: "questionmark.folder", title: "Buch nicht gefunden")
         }
+    }
+
+    /// Phase-aware subtitle beside "Inhalt": reflects image pass, LLM condensing, or TTS narration.
+    private func contentsSummaryText(book: BookProject, progress: RunProgress?) -> String {
+        if let stage = progress?.stage {
+            switch stage {
+            case .describingImages:
+                if let total = progress?.imagesTotal, total > 0 {
+                    return String(format: L("%d von %d Abbildungen beschrieben"), progress?.imagesDone ?? 0, total)
+                }
+                return L("Abbildungen werden geprüft …")
+            case .summarizing:
+                if let total = progress?.llmCallsTotal, total > 0 {
+                    return String(format: L("%d von %d Abschnitten verdichtet"), progress?.llmCallsDone ?? 0, total)
+                }
+                return L("Kapitel werden verdichtet …")
+            default:
+                break
+            }
+        }
+        let ready = book.chapters.filter { $0.audioStatus == .ready }.count
+        return String(format: L("%d von %d Kapiteln eingesprochen"), ready, book.chapters.count)
+    }
+
+    private func updateNarrator(engine: TTSEngineID, voice: String) {
+        guard var updated = libraryStore.book(id: bookID) else { return }
+        updated.engineID = engine
+        updated.voice = voice
+        updated.speechSpeed = settingsStore.settings.defaultSpeed(for: engine)
+        libraryStore.upsert(updated)
+    }
+
+    private func updateNarratorSpeed(_ speed: Double) {
+        guard var updated = libraryStore.book(id: bookID) else { return }
+        updated.speechSpeed = min(max((speed * 20).rounded() / 20, 0.70), 1.60)
+        libraryStore.upsert(updated)
     }
 
     private func resolvedExpandedGroups(groups: [ChapterOutlineGroup], chapters: [Chapter]) -> Set<String> {
@@ -211,6 +270,12 @@ struct ProcessingView: View {
                 if !book.author.isEmpty {
                     Text(book.author).flowFont(.title3, weight: .regular).foregroundStyle(.secondary)
                 }
+                // Before TTS synthesis begins (during extraction, image pass, or LLM
+                // condensing), the user can still switch the narrator voice live.
+                if let stage = pipelineController.progress[bookID]?.stage,
+                   [.extracting, .describingImages, .summarizing].contains(stage) {
+                    preSynthesisVoiceBar(book)
+                }
                 HStack(spacing: 10) {
                     if book.status == .paused || book.status == .failed {
                         Button {
@@ -239,42 +304,130 @@ struct ProcessingView: View {
             Spacer(minLength: 0)
         }
     }
+
+    private func preSynthesisVoiceBar(_ book: BookProject) -> some View {
+        let currentID = VoiceID(engine: book.engineID, voice: book.voice)
+        let profile = VoiceCatalog.profile(for: currentID)
+        let clone = VoiceCloneStore.shared.clone(forVoice: book.voice)
+        let displayName = clone?.name ?? profile?.displayName ?? book.voice
+        return HStack(spacing: 8) {
+            Image(systemName: "person.wave.2")
+                .foregroundStyle(.tint)
+                .appFont(size: 12)
+            Text(String(format: L("Sprecher: %@ (%@)"), displayName, book.engineID.shortName))
+                .flowFont(.caption, weight: .medium)
+                .foregroundStyle(.secondary)
+            Button {
+                showVoicePopover.toggle()
+            } label: {
+                Text(L("Stimme ändern"))
+                    .flowFont(.caption, weight: .semibold)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(.tint.opacity(0.14)))
+                    .foregroundStyle(.tint)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showVoicePopover, arrowEdge: .bottom) {
+                VoiceQuickPickerPopover(
+                    selectedVoice: Binding(
+                        get: { VoiceID(engine: book.engineID, voice: book.voice) },
+                        set: { voiceID in
+                            updateNarrator(engine: voiceID.engine, voice: voiceID.voice)
+                        }
+                    ),
+                    languageCode: book.outputLanguageCode,
+                    allowLanguageSwitch: true,
+                    previewText: RevoiceSheet.previewPassage(of: book, settings: settingsStore.settings),
+                    previewLanguageCode: book.outputLanguageCode,
+                    onOpenGallery: {
+                        showVoicePopover = false
+                        showVoiceGallery = true
+                    },
+                    onDismiss: { showVoicePopover = false }
+                )
+            }
+            HStack(spacing: 4) {
+                Button {
+                    updateNarratorSpeed(book.speechSpeed - 0.05)
+                } label: {
+                    Image(systemName: "minus")
+                        .appFont(size: 9, weight: .bold)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Color.primary.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+                .disabled(book.speechSpeed <= 0.71)
+                Text(String(format: "%.2f×", book.speechSpeed))
+                    .flowFont(.caption, weight: .medium)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 36)
+                Button {
+                    updateNarratorSpeed(book.speechSpeed + 0.05)
+                } label: {
+                    Image(systemName: "plus")
+                        .appFont(size: 9, weight: .bold)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Color.primary.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+                .disabled(book.speechSpeed >= 1.59)
+            }
+            .help(L("Sprechtempo"))
+        }
+        .padding(.top, 2)
+    }
 }
 
 private struct ChapterProgressRow: View {
     let index: Int
     let chapter: Chapter
+    var onSelect: () -> Void = {}
+    @State private var hovering = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            statusIcon
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(chapter.title)
-                    .appFont(size: 14, design: .serif)
-                    .foregroundStyle(chapter.audioStatus == .pending ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                    .lineLimit(2)
-                if let error = chapter.lastError {
-                    Text(error).flowFont(.caption).foregroundStyle(.red)
+        Button(action: onSelect) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                statusIcon
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(chapter.title)
+                        .appFont(size: 14, design: .serif)
+                        .foregroundStyle(chapter.audioStatus == .pending ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                        .lineLimit(2)
+                    if let error = chapter.lastError {
+                        Text(error).flowFont(.caption).foregroundStyle(.red)
+                    }
+                }
+                .layoutPriority(1)
+                DottedLeader().frame(minWidth: 16)
+                if hovering {
+                    Image(systemName: "eye")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let duration = chapter.audioDurationSeconds {
+                    Text(ListeningTimeFormatter.clock(duration))
+                        .flowFont(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                } else {
+                    Text("\(index + 1)")
+                        .flowFont(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
                 }
             }
-            .layoutPriority(1)
-            DottedLeader().frame(minWidth: 16)
-            if let duration = chapter.audioDurationSeconds {
-                Text(ListeningTimeFormatter.clock(duration))
-                    .flowFont(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-            } else {
-                Text("\(index + 1)")
-                    .flowFont(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
-            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(hovering ? 0.04 : 0)))
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 8)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(L("Klicken für Text- & Fortschrittsvorschau"))
     }
 
     @ViewBuilder
@@ -398,8 +551,12 @@ private struct RunProgressPanel: View {
                     fraction: progress.llmCallsTotal > 0 ? progress.phaseFraction : nil
                 )
                 if let tps = progress.llmTokensPerSecond {
-                    Text(String(format: L("Generierung: %.0f Tokens/s"), tps))
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(
+                        progress.llmParallelStreams > 1
+                            ? String(format: L("Generierung: %.0f Tokens/s (%d× parallel)"), tps, progress.llmParallelStreams)
+                            : String(format: L("Generierung: %.0f Tokens/s"), tps)
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
                 }
             }
         case .synthesizing:

@@ -245,6 +245,7 @@ struct SupertonicEngine: TTSEngine {
             }
             for (index, sentence) in sentences.enumerated() {
                 try Task.checkCancellation()
+                let segStart = Date()
                 let samples = try await coreML.synthesize(sentence, voice: parsed.styleID, language: language,
                                                           steps: settings.supertonicSteps, speed: speed)
                 let pauseMs = index < pausePlan.pauseAfterMs.count ? pausePlan.pauseAfterMs[index] : 0
@@ -256,6 +257,16 @@ struct SupertonicEngine: TTSEngine {
                 segments.append(TTSSegment(index: index, startSeconds: cumulative, durationSeconds: duration, text: sentence))
                 cumulative += duration
                 onProgress(.segmentDone(index: index, durationSeconds: duration))
+                if PowerProfile.current == .saver {
+                    let duty = PowerProfile.currentSaverBudget.dutyCyclePercent
+                    if duty >= 10 && duty < 100 {
+                        let segDt = Date().timeIntervalSince(segStart)
+                        let cooldown = min(1.5, segDt * Double(100 - duty) / Double(duty))
+                        if cooldown > 0.005 {
+                            try? await Task.sleep(for: .seconds(cooldown))
+                        }
+                    }
+                }
             }
             if pausePlan.tailMs > 0 { try await encoder.enqueueWrite(silence(pausePlan.tailMs)) }
             let total = try await encoder.finish()

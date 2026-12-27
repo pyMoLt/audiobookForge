@@ -121,7 +121,7 @@ struct LibraryHomeView: View {
                 OpeningBookOverlay(book: opening, namespace: shelfNamespace, geometryID: "\(openingFrom)-\(opening.id.uuidString)")
             }
         }
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .epubDocument], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .epubDocument, .folder], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { onImport(urls) }
         }
         .bookDeletionAlert(book: $bookToDelete)

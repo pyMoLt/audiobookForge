@@ -18,14 +18,14 @@ struct SettingsView: View {
     /// nothing is lost; the mirror test walks this mapping).
     static let settingsBuckets: [(name: String, fields: [String])] = [
         ("Stimmen", ["defaultVoiceDE", "defaultVoiceEN", "defaultVoicesByLanguage", "preferredCloneEngine", "voicePreviewSentenceCount", "voicePreviewMaxCharacters", "autoSelectEngineByLanguage", "ttsEngine", "phononVoice", "pocketVoice", "kokoroVoice", "piperVoice", "kokoroGermanVoice", "supertonicVoice", "mlxAudioVoices"]),
-        ("Sprechfluss", ["sentencePauseMs", "paragraphPauseMs", "headingPauseMs", "listItemPauseMs", "figurePauseMs", "chapterLeadInMs", "chapterTailMs", "pauseJitterPercent", "naturalPauseRhythm", "pauseVariationMs", "kokoroSpeed", "kokoroGermanSpeed", "kokoroThorstenSpeed", "piperSpeed", "piperNoiseScale", "piperNoiseW", "supertonicSpeed", "supertonicPauseSeconds", "phononSpeed", "phononTemperature", "pocketTemperature", "phononEnglish31m", "phononRefinementSteps", "pocketHighQuality", "supertonicSteps", "supertonicChunkCharacters", "omniVoiceSteps"]),
-        ("Ausgabe", ["defaultOutputFormat", "outputBaseFolderPath", "outputFolderTemplate", "mp3Quality", "aacBitrateKbps", "loudnessNormalizationEnabled", "loudnessMode", "audioEnhancementEnabled", "audioDefaultsRevision", "loudnessTargetLUFS", "loudnessTruePeakDB", "loudnessRangeLU", "keepChapterAudioAfterPackaging", "bundleM4BChaptersByGroup"]),
-        ("Textaufbereitung", ["stripRecurringHeadersFooters", "includeFootnotes", "minimumChapterCharacters", "targetChapterCharacters", "excludeBackMatterSections", "defaultDocumentType", "bookTuning", "paperTuning", "reportTuning", "autoSplitEnabled", "autoSplitTargetCharacters", "boxLabelHandling", "speakHeadingNumbers"]),
+        ("Sprechfluss", ["sentencePauseMs", "paragraphPauseMs", "headingPauseMs", "listItemPauseMs", "figurePauseMs", "chapterLeadInMs", "chapterTailMs", "pauseJitterPercent", "naturalPauseRhythm", "pauseVariationMs", "kokoroSpeed", "kokoroGermanSpeed", "kokoroThorstenSpeed", "piperSpeed", "piperNoiseScale", "piperNoiseW", "supertonicSpeed", "supertonicPauseSeconds", "phononSpeed", "phononTemperature", "pocketTemperature", "phononEnglish31m", "phononRefinementSteps", "pocketHighQuality", "supertonicSteps", "supertonicChunkCharacters", "omniVoiceSteps", "reverbMaxSegmentCharacters", "reverbDiffusionSteps"]),
+        ("Ausgabe", ["defaultOutputFormat", "outputBaseFolderPath", "outputFolderTemplate", "mp3Quality", "aacBitrateKbps", "loudnessNormalizationEnabled", "loudnessMode", "audioEnhancementEnabled", "audioEnhancementStrength", "audioDefaultsRevision", "loudnessTargetLUFS", "loudnessTruePeakDB", "loudnessRangeLU", "keepChapterAudioAfterPackaging", "bundleM4BChaptersByGroup"]),
+        ("Textaufbereitung", ["stripRecurringHeadersFooters", "includeFootnotes", "minimumChapterCharacters", "targetChapterCharacters", "excludeBackMatterSections", "defaultDocumentType", "bookTuning", "paperTuning", "reportTuning", "autoSplitEnabled", "autoSplitTargetCharacters", "autoSplitMaxChapterCharacters", "boxLabelHandling", "speakHeadingNumbers"]),
         ("KI & Zusammenfassung", ["llmProvider", "llmBaseURL", "llmAPIKey", "llmModel", "omlxBaseURL", "omlxAPIKey", "omlxModel", "customLLMBaseURL", "customLLMModel", "omlxVisionModel", "lmStudioVisionModel", "customLLMVisionModel", "omlxGeneration", "lmStudioGeneration", "customLLMGeneration", "llmPerModelGeneration", "llmModelProfiles", "llmSchemaOptOutModels", "llmContextLimitTokens", "llmRequestTimeoutSeconds", "llmConnectionTimeoutSeconds", "autoStartOMLX", "autoUnloadOMLXAfterPass", "autoStartLMStudio", "autoUnloadLMStudioAfterPass", "promptTemplates", "summarizationChunkCharacterBudget", "aiChapterMaxCharacters", "minAIChapterCharacters", "aiChapterContinuityEnabled", "summarizationBatchTolerance"]),
         ("Bilder", ["llmVisionTimeoutSeconds", "llmVisionThinkingMode", "visionEndpointMode", "visionProvider", "visionBaseURL", "visionAPIKey", "visionModel", "describeImagesWithVisionModel", "minimumImageDimensionForVisionPass", "imageDescriptionScope", "minimumImageAreaPercent", "minimumImageKilobytes", "maximumImageAspectRatio", "detectVectorFigures", "removeFigureLabelText", "keepFigureCaptions", "removeCrossReferences", "imageDescriptionLabel"]),
-        ("Erscheinungsbild", ["appearanceMode", "textSizeStep", "accent", "glassIntensity", "motionMode", "flowBackgroundEnabled", "sidebarGrouping", "appLanguage", "soundEffectsEnabled", "owlPostEnabled", "loadingQuipsEnabled", "lesserDogEnabled", "trenchRunEnabled", "pixelMode", "unlockedAchievements", "dogPets"]),
+        ("Erscheinungsbild", ["appearanceMode", "textSizeStep", "accent", "appIconStyle", "glassIntensity", "motionMode", "flowBackgroundEnabled", "sidebarGrouping", "appLanguage", "soundEffectsEnabled", "owlPostEnabled", "loadingQuipsEnabled", "lesserDogEnabled", "trenchRunEnabled", "pixelMode", "unlockedAchievements", "dogPets"]),
         ("Engines & Downloads", []),
-        ("Leistung", ["powerModeOnAdapter", "powerModeOnBattery", "ttsParallelWorkers", "ttsWorkersByEngine", "v5SpeedDefaultsRevision", "omlxParallelRequests", "lmStudioParallelRequests", "customLLMParallelRequests", "visionParallelRequests", "ramWatchdog", "ramWatchdogEnabled", "ramWatchdogAuto", "ramWatchdogManualLimitGB", "speicher"]),
+        ("Leistung", ["powerModeOnAdapter", "powerModeOnBattery", "hardwareMemoryTier", "saverPowerBudget", "saverOMLXPowerLimitWatts", "ttsParallelWorkers", "ttsWorkersByEngine", "v5SpeedDefaultsRevision", "omlxParallelRequests", "lmStudioParallelRequests", "customLLMParallelRequests", "visionParallelRequests", "ramWatchdog", "ramWatchdogEnabled", "ramWatchdogAuto", "ramWatchdogManualLimitGB", "speicher"]),
         ("Diagnose", ["dependencyPathOverrides", "kokoroModelRepo"]),
     ]
 
@@ -473,6 +473,7 @@ private struct SettingsPage: View {
         }
         .scrollEdgeEffectHidden(true, for: .top)
         .scrollIndicators(.never)
+        .id(pane)
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: DebugAutomation.navigate)) { note in
             if let section = (note.userInfo as? [String: String])?["scrollTo"] { proxy.scrollTo(section, anchor: .top) }
@@ -795,6 +796,29 @@ private struct DefaultVoiceCard: View {
 
 private struct SpeechSettingsPane: View {
     @Environment(SettingsStore.self) private var settingsStore
+    @StateObject private var rhythmPreview = VoicePreviewPlayer()
+    @State private var installedEngines: Set<TTSEngineID>?
+    @State private var refreshToken = 0
+
+    private var activeInstalledEngines: Set<TTSEngineID> {
+        installedEngines ?? EngineInventory.fastInstalledEngines(settings: settingsStore.settings)
+    }
+
+    private func isInstalled(_ engine: TTSEngineID) -> Bool {
+        activeInstalledEngines.contains(engine)
+    }
+
+    private var hasAnyExpressionEngine: Bool {
+        isInstalled(.phonon) || isInstalled(.pocketTTS) || isInstalled(.piper)
+    }
+
+    private var hasAnySpeedEngine: Bool {
+        [.kokoro, .kokoroGerman, .kokoroThorsten, .piper, .supertonic3, .phonon].contains(where: isInstalled)
+    }
+
+    private var hasAnyTuningEngine: Bool {
+        [.phonon, .pocketTTS, .supertonic3, .omniVoice, .reverb].contains(where: isInstalled)
+    }
 
     var body: some View {
         @Bindable var store = settingsStore
@@ -805,20 +829,45 @@ private struct SpeechSettingsPane: View {
                 }
                 pauseRow("Zwischen Sätzen", "0 = natürliche Pause der Engine (im natürlichen Rhythmus mind. 160 ms)", $store.settings.sentencePauseMs, 0...2000)
                 pauseRow("Nach Absätzen", nil, $store.settings.paragraphPauseMs, 0...2000)
+                PillRow(title: "Rhythmus testen", subtitle: "Spielt drei kurze Beispielsätze (Aussage, Frage, Auslassung & Absatz) mit den aktuellen Pausen ab.") {
+                    Button {
+                        playRhythmPreview()
+                    } label: {
+                        if rhythmPreview.isGenerating {
+                            Label(L("Erzeuge Probe …"), systemImage: "waveform")
+                        } else if rhythmPreview.isPlaying {
+                            Label(L("Stopp"), systemImage: "stop.fill")
+                        } else {
+                            Label(L("Rhythmus-Hörprobe"), systemImage: "play.fill")
+                        }
+                    }
+                    .buttonStyle(FlowButtonStyle(variant: .secondary, size: .small))
+                }
+                if let error = rhythmPreview.errorMessage {
+                    Text(error).flowFont(.caption).foregroundStyle(.red).padding(.horizontal, 6)
+                }
             }
 
-            PillSection("Ausdruck", footer: "Ruhiger = gleichmäßiger und vorhersehbarer, lebendiger = mehr Betonung. Die Mitte ist die Empfehlung der Entwickler.") {
-                ExpressionRow(engine: .phonon, value: $store.settings.phononTemperature,
-                              range: ExpressionDefaults.temperatureRange, standard: ExpressionDefaults.temperature)
-                ExpressionRow(engine: .pocketTTS, value: $store.settings.pocketTemperature,
-                              range: ExpressionDefaults.temperatureRange, standard: ExpressionDefaults.temperature)
-                ExpressionRow(engine: .piper, value: Binding(
-                    get: { store.settings.piperNoiseScale },
-                    set: {
-                        store.settings.piperNoiseScale = $0
-                        store.settings.piperNoiseW = ExpressionDefaults.piperNoiseW(forNoiseScale: $0)
+            if hasAnyExpressionEngine {
+                PillSection("Ausdruck", footer: "Ruhiger = gleichmäßiger und vorhersehbarer, lebendiger = mehr Betonung. Es werden nur installierte Engines mit Ausdrucks-Regler angezeigt.") {
+                    if isInstalled(.phonon) {
+                        ExpressionRow(engine: .phonon, value: $store.settings.phononTemperature,
+                                      range: ExpressionDefaults.temperatureRange, standard: ExpressionDefaults.temperature)
                     }
-                ), range: ExpressionDefaults.piperNoiseScaleRange, standard: ExpressionDefaults.piperNoiseScale)
+                    if isInstalled(.pocketTTS) {
+                        ExpressionRow(engine: .pocketTTS, value: $store.settings.pocketTemperature,
+                                      range: ExpressionDefaults.temperatureRange, standard: ExpressionDefaults.temperature)
+                    }
+                    if isInstalled(.piper) {
+                        ExpressionRow(engine: .piper, value: Binding(
+                            get: { store.settings.piperNoiseScale },
+                            set: {
+                                store.settings.piperNoiseScale = $0
+                                store.settings.piperNoiseW = ExpressionDefaults.piperNoiseW(forNoiseScale: $0)
+                            }
+                        ), range: ExpressionDefaults.piperNoiseScaleRange, standard: ExpressionDefaults.piperNoiseScale)
+                    }
+                }
             }
 
             AdvancedSection(
@@ -840,55 +889,108 @@ private struct SpeechSettingsPane: View {
                     PillRow(title: "Menschliche Abweichung", subtitle: "Pausen schwanken leicht, damit es nicht maschinell klingt.") {
                         PillStepper(value: $store.settings.pauseJitterPercent, range: 0...50, step: 5, suffix: "%")
                     }
-                    PillRow(title: "Supertonic · Pause zwischen Segmenten", subtitle: "Für den MLX-Fallback-Pfad.") {
-                        PillSlider(value: $store.settings.supertonicPauseSeconds, range: 0...1, step: 0.05, format: "%.2f s")
+                    if isInstalled(.supertonic3) {
+                        PillRow(title: "Supertonic · Pause zwischen Segmenten", subtitle: "Für den MLX-Fallback-Pfad.") {
+                            PillSlider(value: $store.settings.supertonicPauseSeconds, range: 0...1, step: 0.05, format: "%.2f s")
+                        }
                     }
                 }
             }
 
-            AdvancedSection(
-                "Erweitert · Tempo & Engine-Feintuning",
-                subtitle: "Tempo je Engine, Phonon 40M/31M, Pocket 24 Schichten, Supertonic- & OmniVoice-Schritte",
-                systemImage: "dial.medium"
-            ) {
-                PillSection("Tempo je Engine") {
-                    speedRow("Kokoro (EN, FR, ES, IT)", $store.settings.kokoroSpeed, 0.5...2.0)
-                    speedRow("Kokoro Deutsch", $store.settings.kokoroGermanSpeed, 0.5...2.0)
-                    speedRow("Kokoro Thorsten", $store.settings.kokoroThorstenSpeed, 0.5...2.0)
-                    speedRow("Piper", $store.settings.piperSpeed, 0.5...2.0)
-                    speedRow("Supertonic", $store.settings.supertonicSpeed, 0.7...2.0)
-                    speedRow("Phonon", $store.settings.phononSpeed, 0.75...1.5)
-                }
+            if hasAnySpeedEngine || hasAnyTuningEngine {
+                AdvancedSection(
+                    "Erweitert · Tempo & Engine-Feintuning",
+                    subtitle: "Feineinstellungen der bei dir installierten Sprach-Engines",
+                    systemImage: "dial.medium"
+                ) {
+                    if hasAnySpeedEngine {
+                        PillSection("Tempo je Engine") {
+                            if isInstalled(.kokoro) { speedRow("Kokoro (EN, FR, ES, IT)", $store.settings.kokoroSpeed, 0.5...2.0) }
+                            if isInstalled(.kokoroGerman) { speedRow("Kokoro Deutsch", $store.settings.kokoroGermanSpeed, 0.5...2.0) }
+                            if isInstalled(.kokoroThorsten) { speedRow("Kokoro Thorsten", $store.settings.kokoroThorstenSpeed, 0.5...2.0) }
+                            if isInstalled(.piper) { speedRow("Piper", $store.settings.piperSpeed, 0.5...2.0) }
+                            if isInstalled(.supertonic3) { speedRow("Supertonic", $store.settings.supertonicSpeed, 0.7...2.0) }
+                            if isInstalled(.phonon) { speedRow("Phonon", $store.settings.phononSpeed, 0.75...1.5) }
+                        }
+                    }
 
-                PillSection("Engine-Qualität & Modelle", footer: "Mehr Qualität kostet Rechenzeit. Nötige Modelle lädst du unter Engines & Downloads.") {
-                    PillRow(title: "Phonon · Englisch-Modell", subtitle: "40M (nicht-kommerziell, HF-Anmeldung) oder 31M (Apache 2.0, ohne Anmeldung).") {
-                        SegmentedPills(selection: $store.settings.phononEnglish31m, options: [
-                            PillOption(value: false, label: "40M"),
-                            PillOption(value: true, label: "31M · Apache 2.0"),
-                        ], size: .small)
-                    }
-                    PillRow(title: "Phonon · Verfeinerungsschritte", subtitle: "Mehr Schritte klingen etwas feiner (15–30 % langsamer; über 1 ohne Neural Engine).") {
-                        SegmentedPills(selection: $store.settings.phononRefinementSteps, options: [
-                            PillOption(value: 1, label: "1"),
-                            PillOption(value: 2, label: "2"),
-                            PillOption(value: 4, label: "4"),
-                        ], size: .small)
-                    }
-                    PillRow(title: "Pocket TTS · Hohe Qualität (24 Schichten)", subtitle: "Natürlicher, ~3× langsamer, 2,4 GB RAM je Worker.") {
-                        PillToggle(isOn: $store.settings.pocketHighQuality)
-                    }
-                    PillRow(title: "Supertonic · Syntheseschritte", subtitle: "Mehr Schritte = sauberer, langsamer.") {
-                        PillStepper(value: $store.settings.supertonicSteps, range: 1...20)
-                    }
-                    PillRow(title: "Supertonic · Zeichen pro Segment") {
-                        PillStepper(value: $store.settings.supertonicChunkCharacters, range: 40...300, step: 10)
-                    }
-                    PillRow(title: "OmniVoice · Qualitätsstufen", subtitle: "Weniger Stufen = schneller, mehr = hochwertiger.") {
-                        PillStepper(value: $store.settings.omniVoiceSteps, range: 4...64, step: 4)
+                    if hasAnyTuningEngine {
+                        PillSection("Engine-Qualität & Modelle", footer: "Es werden nur installierte Engines angezeigt. Weitere Engines lädst du unter Engines & Downloads.") {
+                            if isInstalled(.phonon) {
+                                PillRow(title: "Phonon · Englisch-Modell", subtitle: "40M (nicht-kommerziell, HF-Anmeldung) oder 31M (Apache 2.0, ohne Anmeldung).") {
+                                    SegmentedPills(selection: $store.settings.phononEnglish31m, options: [
+                                        PillOption(value: false, label: "40M"),
+                                        PillOption(value: true, label: "31M · Apache 2.0"),
+                                    ], size: .small)
+                                }
+                                PillRow(title: "Phonon · Verfeinerungsschritte", subtitle: "Mehr Schritte klingen etwas feiner (15–30 % langsamer; über 1 ohne Neural Engine).") {
+                                    SegmentedPills(selection: $store.settings.phononRefinementSteps, options: [
+                                        PillOption(value: 1, label: "1"),
+                                        PillOption(value: 2, label: "2"),
+                                        PillOption(value: 4, label: "4"),
+                                    ], size: .small)
+                                }
+                            }
+                            if isInstalled(.pocketTTS) {
+                                PillRow(title: "Pocket TTS · Hohe Qualität (24 Schichten)", subtitle: "Natürlicher, ~3× langsamer, 2,4 GB RAM je Worker.") {
+                                    PillToggle(isOn: $store.settings.pocketHighQuality)
+                                }
+                            }
+                            if isInstalled(.supertonic3) {
+                                PillRow(title: "Supertonic · Syntheseschritte", subtitle: "Mehr Schritte = sauberer, langsamer.") {
+                                    PillStepper(value: $store.settings.supertonicSteps, range: 1...20)
+                                }
+                                PillRow(title: "Supertonic · Zeichen pro Segment") {
+                                    PillStepper(value: $store.settings.supertonicChunkCharacters, range: 40...300, step: 10)
+                                }
+                            }
+                            if isInstalled(.omniVoice) {
+                                PillRow(title: "OmniVoice · Qualitätsstufen", subtitle: "Weniger Stufen = schneller, mehr = hochwertiger.") {
+                                    PillStepper(value: $store.settings.omniVoiceSteps, range: 4...64, step: 4)
+                                }
+                            }
+                            if isInstalled(.reverb) {
+                                PillRow(title: "Reverb · Max. Segmentlänge", subtitle: "Teilt sehr lange Sätze automatisch an Satzzeichen, damit Reverb am Satzende sauber bleibt.") {
+                                    PillStepper(value: $store.settings.reverbMaxSegmentCharacters, range: 80...350, step: 15, suffix: "Zeichen")
+                                }
+                                PillRow(title: "Reverb · Diffusionsschritte", subtitle: "Standard 16 für höchste Qualität; 12–14 ist im Maximalmodus etwas schneller.") {
+                                    PillStepper(value: $store.settings.reverbDiffusionSteps, range: 10...20, step: 1, suffix: "Schritte")
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+        .onAppear {
+            installedEngines = EngineInventory.fastInstalledEngines(settings: settingsStore.settings)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .engineInventoryChanged)) { _ in
+            installedEngines = EngineInventory.fastInstalledEngines(settings: settingsStore.settings)
+        }
+        .onDisappear { rhythmPreview.stop() }
+    }
+
+    private func playRhythmPreview() {
+        if rhythmPreview.isPlaying || rhythmPreview.isGenerating {
+            rhythmPreview.stop()
+            return
+        }
+        var previewSettings = settingsStore.settings
+        previewSettings.voicePreviewSentenceCount = 4
+        previewSettings.voicePreviewMaxCharacters = 420
+        let isGerman = AppLanguage.current.hasPrefix("de")
+        let targetVoice = isGerman ? previewSettings.defaultVoiceDE : previewSettings.defaultVoiceEN
+        let passage = isGerman
+            ? "Ein ruhiger Satz zum Einstieg. Klingt diese Pause nach einer Frage natürlich? Und nach einem langen Gedanken …\n\nBeginnt ein neuer Absatz mit frischem Atem."
+            : "A calm sentence to begin. Does this pause after a question feel natural? And after a lingering thought…\n\nA new paragraph begins with a fresh breath."
+        rhythmPreview.preview(
+            text: passage,
+            engineID: targetVoice.engine,
+            voice: targetVoice.voice,
+            speed: previewSettings.defaultSpeed(for: targetVoice.engine),
+            settings: previewSettings
+        )
     }
 
     private func pauseRow(_ title: String, _ subtitle: String?, _ value: Binding<Int>, _ range: ClosedRange<Int>) -> some View {
@@ -941,6 +1043,15 @@ private struct OutputSettingsPane: View {
                     }
                     PillRow(title: "MP3-Qualität", subtitle: "0 = höchste Qualität, 9 = kleinste Dateien.") {
                         PillStepper(value: $store.settings.mp3Quality, range: 0...9)
+                    }
+                    if settingsStore.settings.audioEnhancementEnabled {
+                        PillRow(title: "De-Esser-Stärke", subtitle: "Wie stark scharfe Zischlaute (S/Sch) geglättet werden.") {
+                            SegmentedPills(
+                                selection: $store.settings.audioEnhancementStrength,
+                                options: AudioEnhancementStrength.allCases.map { PillOption(value: $0, label: $0.displayName, verbatim: true) },
+                                size: .small
+                            )
+                        }
                     }
                 }
 
@@ -1054,6 +1165,9 @@ private struct TextSettingsPane: View {
                         PillRow(title: "Zielgröße beim Teilen") {
                             PillStepper(value: $store.settings.autoSplitTargetCharacters, range: 3000...60000, step: 1000, suffix: "Zeichen")
                         }
+                        PillRow(title: "Einzelkapitel automatisch teilen ab", subtitle: "0 = nur wenn kein Inhaltsverzeichnis vorliegt.") {
+                            PillStepper(value: $store.settings.autoSplitMaxChapterCharacters, range: 0...120000, step: 5000, suffix: "Zeichen")
+                        }
                     }
                 }
 
@@ -1099,10 +1213,50 @@ private struct AISettingsPane: View {
 /// the vision model side by side, and the RAM watchdog.
 private struct PerformanceSettingsPane: View {
     @Environment(SettingsStore.self) private var settingsStore
+    @State private var installedEngines: Set<TTSEngineID>?
+    @State private var refreshToken = 0
+    @State private var appliedRecommendations = false
 
     var body: some View {
         @Bindable var store = settingsStore
+        let hw = HardwareProfile.current
+        let resolvedMem = store.settings.resolvedMemoryClass
+        let mode = PowerMonitor.shared.mode(for: store.settings)
+        let activeInstalled = installedEngines ?? EngineInventory.fastInstalledEngines(settings: store.settings)
+        let installedWorkerEngines = TTSEngineID.allCases.filter { $0.maxWorkers > 1 && activeInstalled.contains($0) }
         VStack(alignment: .leading, spacing: 26) {
+            PillSection("Hardware & RAM-Profil", footer: "Skaliert sichere Worker-Obergrenzen, MLX-GPU-Cache und RAM-Watchdog passend zum Unified Memory dieses Apple-Silicon-Macs. Geräte über 64 GB nutzen das 64-GB+-Profil.") {
+                PillRow(title: "Erkannter Mac", subtitle: String(format: L("Aktives Profil: %@ · MLX-Cache: %d MB (%@)"), resolvedMem.label, resolvedMem.mlxCacheMB(for: mode), mode.displayName)) {
+                    Text(verbatim: hw.summaryLabel)
+                        .flowFont(.callout, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                }
+                PillRow(title: "RAM-Profil", subtitle: store.settings.hardwareMemoryTier == .auto
+                        ? String(format: L("Automatisch erkannt: %@ (schützt kleinere Macs vor OOM)."), hw.detectedMemoryClass.label)
+                        : String(format: L("Manuell gewählt: %@."), resolvedMem.label)) {
+                    SegmentedPills(
+                        selection: $store.settings.hardwareMemoryTier,
+                        options: HardwareMemoryTierSetting.allCases.map { PillOption(value: $0, label: $0.displayName) },
+                        size: .small
+                    )
+                }
+                PillRow(title: "Empfohlene Werte", subtitle: String(format: L("Setzt alle Engine-Worker auf die für %@ gemessenen Maximalwerte zurück."), resolvedMem.label)) {
+                    Button {
+                        store.settings.applyRecommendedWorkersForCurrentHardware()
+                        appliedRecommendations = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            appliedRecommendations = false
+                        }
+                    } label: {
+                        Label(
+                            appliedRecommendations ? L("Übernommen") : L("Empfehlungen anwenden"),
+                            systemImage: appliedRecommendations ? "checkmark" : "sparkles"
+                        )
+                    }
+                    .buttonStyle(FlowButtonStyle(variant: appliedRecommendations ? .prominent : .secondary, size: .small))
+                }
+            }
+
             PillSection("Energie", footer: "Netzteil und Batterie getrennt. Maximal nutzt alle Worker und die schnellen Kerne; Stromsparend rendert mit einem Worker auf den Effizienzkernen. Der macOS-Stromsparmodus schaltet immer auf Stromsparend.") {
                 PillRow(title: "Am Netzteil", subtitle: store.settings.powerModeOnAdapter.summary) {
                     SegmentedPills(selection: $store.settings.powerModeOnAdapter,
@@ -1113,7 +1267,7 @@ private struct PerformanceSettingsPane: View {
                                    options: PowerMode.allCases.map { PillOption(value: $0, label: $0.displayName) }, size: .small)
                 }
                 PillRow(title: "Gerade aktiv", subtitle: PowerMonitor.shared.systemLowPower ? L("macOS-Stromsparmodus ist an") : nil) {
-                    Text(verbatim: "\(PowerMonitor.shared.onAdapter ? L("Netzteil") : L("Batterie")) · \(PowerMonitor.shared.mode(for: store.settings).displayName)")
+                    Text(verbatim: "\(PowerMonitor.shared.onAdapter ? L("Netzteil") : L("Batterie")) · \(mode.displayName)")
                         .flowFont(.callout, weight: .semibold)
                 }
             }
@@ -1123,7 +1277,7 @@ private struct PerformanceSettingsPane: View {
                     PillToggle(isOn: $store.settings.ramWatchdogEnabled)
                 }
                 if store.settings.ramWatchdogEnabled {
-                    PillRow(title: "Modus", subtitle: store.settings.ramWatchdogAuto ? "Passt das Limit automatisch an Engine und Worker-Anzahl an." : "Festes manuelles Limit für alle Engines.") {
+                    PillRow(title: "Modus", subtitle: store.settings.ramWatchdogAuto ? "Passt das Limit automatisch an Engine, Worker-Anzahl und RAM-Profil an." : "Festes manuelles Limit für alle Engines.") {
                         SegmentedPills(
                             selection: $store.settings.ramWatchdogAuto,
                             options: [
@@ -1134,13 +1288,14 @@ private struct PerformanceSettingsPane: View {
                         )
                     }
                     if !store.settings.ramWatchdogAuto {
+                        let maxManualGB = max(32, Int(resolvedMem.watchdogCeilingGB))
                         PillRow(title: "Manuelles RAM-Limit", subtitle: String(format: L("%d GB Höchstgrenze für den gesamten Syntheseprozess."), Int(store.settings.ramWatchdogManualLimitGB))) {
                             PillStepper(
                                 value: Binding(
-                                    get: { Int(store.settings.ramWatchdogManualLimitGB) },
+                                    get: { min(maxManualGB, max(4, Int(store.settings.ramWatchdogManualLimitGB))) },
                                     set: { store.settings.ramWatchdogManualLimitGB = Double($0) }
                                 ),
-                                range: 4...32,
+                                range: 4...maxManualGB,
                                 step: 1
                             )
                         }
@@ -1171,14 +1326,15 @@ private struct PerformanceSettingsPane: View {
                 subtitle: "Anzahl gleichzeitiger Worker pro Sprach-Engine, KI- und Bildanfragen",
                 systemImage: "cpu"
             ) {
-                PillSection("Parallelität", footer: "Startwerte aus Messungen auf Apple Silicon; der Energiemodus begrenzt sie (Ausgewogen halbiert, Stromsparend = 1).") {
-                    let mode = PowerMonitor.shared.mode(for: store.settings)
-                    ForEach(TTSEngineID.allCases.filter { $0.maxWorkers > 1 }) { engine in
-                        PillRow(title: engine.shortName, subtitle: String(format: L("wirksam: %d (%@)"), mode.ttsWorkers(userSetting: store.settings.ttsWorkers(for: engine)), mode.displayName)) {
+                PillSection("Parallelität", footer: "Startwerte aus Messungen auf Apple Silicon, begrenzt durch dein RAM-Profil (es werden nur installierte Sprach-Engines angezeigt); der Energiemodus skaliert sie.") {
+                    ForEach(installedWorkerEngines) { engine in
+                        let safeMax = store.settings.maxSafeWorkers(for: engine)
+                        let configured = store.settings.ttsWorkers(for: engine)
+                        PillRow(title: engine.shortName, subtitle: String(format: L("wirksam: %d (%@) · Empfohlen: %d"), mode.ttsWorkers(userSetting: configured), mode.displayName, store.settings.recommendedWorkers(for: engine))) {
                             PillStepper(value: Binding(
-                                get: { store.settings.ttsWorkers(for: engine) },
+                                get: { configured },
                                 set: { store.settings.ttsWorkersByEngine[engine.rawValue] = $0 }
-                            ), range: 1...engine.maxWorkers)
+                            ), range: 1...safeMax)
                         }
                     }
                     PillRow(title: "KI-Anfragen", subtitle: {
@@ -1204,6 +1360,53 @@ private struct PerformanceSettingsPane: View {
                     }
                 }
             }
+
+            AdvancedSection(
+                "Erweitert · Leistungsbegrenzung (nur Stromsparend)",
+                subtitle: "Optionale Last- und Watt-Begrenzung im Energiesparmodus — standardmäßig auf Voll",
+                systemImage: "leaf"
+            ) {
+                PillSection("Energiesparmodus · Zusätzliche Drosselung", footer: "Greift ausschließlich im Profil „Stromsparend“ (sonst immer volle Leistung). Für eigene Sprach-Engines senkt eine geringere Laststufe die Dauerlast per Pause zwischen Segmenten; für oMLX wird pro Anfrage das offizielle GPU-Wattlimit mitgegeben (LM Studio und eigene Endpunkte nutzen stattdessen Einzelanfragen).") {
+                    PillRow(title: "App-Last (Sprach-Engines)", subtitle: store.settings.saverPowerBudget == .full
+                            ? L("Standard-Stromsparmodus (1 Worker auf Effizienzkernen ohne Zusatzpause).")
+                            : String(format: L("Begrenzt die Dauerlast der Sprach-Engines im Stromsparmodus auf ca. %d %%."), store.settings.saverPowerBudget.dutyCyclePercent)) {
+                        SegmentedPills(
+                            selection: $store.settings.saverPowerBudget,
+                            options: SaverPowerBudget.allCases.map { PillOption(value: $0, label: $0.displayName) },
+                            size: .small
+                        )
+                    }
+                    PillRow(title: "oMLX-Leistungslimit (Watt)", subtitle: store.settings.saverOMLXPowerLimitWatts >= 5
+                            ? String(format: L("Sendet %d W als GPU-Wattlimit an oMLX (ausschließlich im Stromsparmodus)."), store.settings.saverOMLXPowerLimitWatts)
+                            : L("Aus (Standard) — oMLX nutzt auch im Stromsparmodus volle Leistung.")) {
+                        HStack(spacing: 8) {
+                            PillToggle(isOn: Binding(
+                                get: { store.settings.saverOMLXPowerLimitWatts >= 5 },
+                                set: { enabled in
+                                    store.settings.saverOMLXPowerLimitWatts = enabled ? 25 : 0
+                                }
+                            ))
+                            if store.settings.saverOMLXPowerLimitWatts >= 5 {
+                                PillStepper(
+                                    value: Binding(
+                                        get: { max(10, min(60, store.settings.saverOMLXPowerLimitWatts)) },
+                                        set: { store.settings.saverOMLXPowerLimitWatts = $0 }
+                                    ),
+                                    range: 10...60,
+                                    step: 5,
+                                    suffix: "W"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear {
+            installedEngines = EngineInventory.fastInstalledEngines(settings: settingsStore.settings)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .engineInventoryChanged)) { _ in
+            installedEngines = EngineInventory.fastInstalledEngines(settings: settingsStore.settings)
         }
     }
 }
@@ -1272,7 +1475,7 @@ extension TTSEngineID {
 
 // MARK: - Appearance
 
-/// Erscheinungsbild — mirrors the template one to one.
+/// Erscheinungsbild — live preview up top, primary surface/icon controls directly visible.
 struct AppearanceSettingsSection: View {
     /// Pixel art: coarse (default) or fine with more detail.
     @AppStorage(PixelDetail.key) private var pixelDetail: PixelDetail = .low
@@ -1282,12 +1485,28 @@ struct AppearanceSettingsSection: View {
     var body: some View {
         @Bindable var store = settingsStore
         VStack(alignment: .leading, spacing: 26) {
-            PillSection("Darstellung & Sprache") {
+            PillSection("Vorschau") {
+                AppearancePreview()
+            }
+
+            PillSection("Darstellung & Flächen") {
                 PillRow(title: "Erscheinungsbild", subtitle: "„System“ folgt der Einstellung deines Macs.") {
                     SegmentedPills(selection: $store.settings.appearanceMode, options: [
                         PillOption(value: AppearanceMode.system, label: "System", systemImage: "circle.lefthalf.filled"),
                         PillOption(value: AppearanceMode.light, label: "Hell", systemImage: "sun.max"),
                         PillOption(value: AppearanceMode.dark, label: "Dunkel", systemImage: "moon"),
+                    ])
+                }
+                PillRow(title: "Glas", subtitle: SurfaceLevel(intensity: settingsStore.settings.glassIntensity).explanation) {
+                    SegmentedPills(selection: Binding(
+                        get: { SurfaceLevel(intensity: settingsStore.settings.glassIntensity) },
+                        set: { settingsStore.settings.glassIntensity = $0.intensity }
+                    ), options: SurfaceLevel.allCases.map { PillOption(value: $0, label: $0.displayName) })
+                }
+                PillRow(title: "Farbverlauf", subtitle: "Die weichen Farben hinter den Fenstern.") {
+                    SegmentedPills(selection: $store.settings.flowBackgroundEnabled, options: [
+                        PillOption(value: true, label: "An"),
+                        PillOption(value: false, label: "Aus"),
                     ])
                 }
                 PillRow(title: "Textgröße", subtitle: "Eine feste Größe für die App. Symbole und Zeilen wachsen mit.") {
@@ -1304,11 +1523,15 @@ struct AppearanceSettingsSection: View {
                     ])
                 }
                 PillRow(title: "Pixel-Detail", subtitle: "Ambiente-Szenen und Bibliothek: grob gepixelt oder feiner mit mehr Details.") {
-                    SegmentedPills(selection: $pixelDetail, options: [
-                        PillOption(value: PixelDetail.low, label: "Niedrig"),
-                        PillOption(value: PixelDetail.high, label: "Hoch"),
-                    ])
+                    HStack(spacing: 12) {
+                        PixelCatDetailPreview(detail: pixelDetail)
+                        SegmentedPills(selection: $pixelDetail, options: [
+                            PillOption(value: PixelDetail.low, label: "Niedrig"),
+                            PillOption(value: PixelDetail.high, label: "Hoch"),
+                        ])
+                    }
                 }
+                .id("pixelDetail")
             }
 
             PillSection("Akzentfarbe", footer: "Für Auswahl, Schalter, Fortschritt, Wiedergabe und den Farbverlauf hinter den Fenstern.") {
@@ -1318,40 +1541,25 @@ struct AppearanceSettingsSection: View {
                     .flowSurface(cornerRadius: Theme.Radius.card)
             }
 
+            PillSection("App-Icon", footer: "Wechselt sofort das Icon im Dock und App-Umschalter.") {
+                AppIconPicker(selection: $store.settings.appIconStyle)
+                    .padding(14)
+                    .flowSurface(cornerRadius: Theme.Radius.card)
+            }
+
             AdvancedSection(
-                "Erweitert · Flächen & Vorschau",
-                subtitle: "Glas-Intensität, Hintergrund-Verlauf, Bibliothek-Gruppierung & Vorschau",
-                systemImage: "square.on.square"
+                "Erweitert · Bibliothek & Extras",
+                subtitle: "Bibliothek-Gruppierung, Soundeffekte, Eulenpost, Lade-Sprüche, Sehr langer Hund, Pixel-Modus & Erfolge",
+                systemImage: "sparkles"
             ) {
-                PillSection("Flächen") {
-                    PillRow(title: "Glas", subtitle: SurfaceLevel(intensity: settingsStore.settings.glassIntensity).explanation) {
-                        SegmentedPills(selection: Binding(
-                            get: { SurfaceLevel(intensity: settingsStore.settings.glassIntensity) },
-                            set: { settingsStore.settings.glassIntensity = $0.intensity }
-                        ), options: SurfaceLevel.allCases.map { PillOption(value: $0, label: $0.displayName) })
-                    }
-                    PillRow(title: "Farbverlauf", subtitle: "Die weichen Farben hinter den Fenstern.") {
-                        SegmentedPills(selection: $store.settings.flowBackgroundEnabled, options: [
-                            PillOption(value: true, label: "An"),
-                            PillOption(value: false, label: "Aus"),
-                        ])
-                    }
+                PillSection("Bibliothek") {
                     PillRow(title: "Bibliothek gruppieren nach", subtitle: "Gruppierung der Bücher in der Seitenleiste.") {
                         PillPicker(selection: $store.settings.sidebarGrouping,
                                    options: SidebarGrouping.allCases.map { PillOption(value: $0, label: $0.displayName) })
                     }
                 }
-                PillSection("Vorschau") {
-                    AppearancePreview()
-                }
-            }
 
-            AdvancedSection(
-                "Spaß & Easter Eggs",
-                subtitle: "Soundeffekte, Eulenpost, Lade-Sprüche, Sehr langer Hund, Pixel-Modus & Erfolge",
-                systemImage: "sparkles"
-            ) {
-                PillSection("Extras", footer: "Kleine Extras mit Anspielungen auf Spiele, Filme und Bücher — der Konami-Code führt übrigens auch zum Pixel-Modus.") {
+                PillSection("Spaß & Easter Eggs", footer: "Kleine Extras mit Anspielungen auf Spiele, Filme und Bücher — der Konami-Code führt übrigens auch zum Pixel-Modus.") {
                     PillRow(title: "Soundeffekte", subtitle: "Kurze 8-Bit-Töne: fertiges Hörbuch, Eulenpost, Erfolge, Streicheln.") {
                         PillToggle(isOn: $store.settings.soundEffectsEnabled)
                     }
@@ -1426,6 +1634,69 @@ private struct LanguageRow: View {
         config.createsNewApplicationInstance = true
         NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in
             DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+    }
+}
+
+/// Live miniature librarian cat beside the Pixel-Detail picker so low vs. high
+/// pixelation is immediately visible.
+private struct PixelCatDetailPreview: View {
+    let detail: PixelDetail
+
+    private var catImage: CGImage {
+        let layer = PixelKit.catSprite(PixelKit.CatPose(eyes: 1.0, look: 0), detail: detail)
+        return PixelKit.cgImage(layer, scale: 1)
+    }
+
+    var body: some View {
+        Image(decorative: catImage, scale: 1.0)
+            .interpolation(.none)
+            .resizable()
+            .scaledToFit()
+        .frame(width: 44, height: 48)
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .help(detail == .high ? L("Hohes Pixel-Detail") : L("Niedriges Pixel-Detail"))
+    }
+}
+
+/// Visual grid for switching between the code-rendered macOS app icons.
+private struct AppIconPicker: View {
+    @Binding var selection: AppIconStyle
+    @Environment(\.flowAccent) private var accent
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 102), spacing: 10)], spacing: 10) {
+            ForEach(AppIconStyle.allCases) { style in
+                let isSelected = selection == style
+                Button {
+                    selection = style
+                } label: {
+                    VStack(spacing: 6) {
+                        Image(nsImage: AppIconRenderer.thumbnail(for: style))
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 60, height: 60)
+                        Text(style.displayName)
+                            .flowFont(.caption2, weight: isSelected ? .semibold : .regular)
+                            .foregroundStyle(isSelected ? .primary : .secondary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(isSelected ? accent.color.opacity(0.14) : Color.primary.opacity(0.03))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(isSelected ? accent.color : Color.clear, lineWidth: 2)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }

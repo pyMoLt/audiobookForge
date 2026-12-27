@@ -270,12 +270,15 @@ struct PDFExtractor: DocumentExtractor {
             return outlineChapters
         }
 
-        // PDFKit can omit an outline when re-writing a PDF. Prominent title-
-        // case headings still carry useful structure even when the textual
-        // fallback only recognizes numbered or all-caps headings.
-        if settings.defaultDocumentType == .paper, let pageLines,
-           let paper = PDFNumberedHeadingDetector.chapters(pageLines: pageLines, targetAverageCharacters: 2500, relaxed: true), paper.count >= 2 {
-            return paper
+        // Papers: numbered or unnumbered IMRaD headings (Abstract, Introduction,
+        // Methods, Results, Discussion, Conclusion) before generic visual/text fallbacks.
+        if settings.defaultDocumentType == .paper, let pageLines {
+            if let paper = PDFNumberedHeadingDetector.chapters(pageLines: pageLines, targetAverageCharacters: 2500, relaxed: true), paper.count >= 2 {
+                return paper
+            }
+            if let unnumberedPaper = PDFNumberedHeadingDetector.unnumberedPaperChapters(pageLines: pageLines), unnumberedPaper.count >= 2 {
+                return unnumberedPaper
+            }
         }
         if let pageLines, let numbered = PDFNumberedHeadingDetector.chapters(pageLines: pageLines), numbered.count >= 2 {
             return numbered
@@ -285,10 +288,13 @@ struct PDFExtractor: DocumentExtractor {
             return visualChapters
         }
 
-        // Papers: bold same-size section headings ("2 Related Work",
-        // "4.1 GLUE") plus unnumbered References/Acknowledgements.
+        // Papers imported under .general: bold same-size section headings
+        // ("2 Related Work", "4.1 GLUE") or unnumbered IMRaD headings.
         if let pageLines, let paper = PDFNumberedHeadingDetector.chapters(pageLines: pageLines, targetAverageCharacters: 2500, relaxed: true), paper.count >= 2 {
             return paper
+        }
+        if let pageLines, let unnumberedPaper = PDFNumberedHeadingDetector.unnumberedPaperChapters(pageLines: pageLines), unnumberedPaper.count >= 2 {
+            return unnumberedPaper
         }
 
         let fullText = pageTexts.joined(separator: "\n\n")

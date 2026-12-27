@@ -282,8 +282,10 @@ private struct EngineInventoryCard: View {
                         .flowFont(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(status.components) { component in
+                    let missingRuntime = (component.kind != .runtime && runtime?.installed == false) ? runtime : nil
                     EngineComponentRow(
                         component: component,
+                        missingRuntime: missingRuntime,
                         runtimeVersion: component.kind == .runtime ? (component.version ?? status.version) : nil,
                         sharedWithInstalled: sharedWith(component)
                     )
@@ -361,6 +363,7 @@ private struct EngineInventoryCard: View {
 /// model is gated) or remove.
 private struct EngineComponentRow: View {
     let component: EngineComponent
+    var missingRuntime: EngineComponent? = nil
     var runtimeVersion: String? = nil
     let sharedWithInstalled: [TTSEngineID]
     @State private var working = false
@@ -445,9 +448,11 @@ private struct EngineComponentRow: View {
 
     private func install() {
         working = true
+        // Always install the engine's missing runtime BEFORE downloading its model/voice.
+        let steps: [EngineComponent] = missingRuntime.map { [$0, component] } ?? [component]
         Task {
             do {
-                try await ComponentRunner.install([component]) { _, text in message = text }
+                try await ComponentRunner.install(steps) { _, text in message = text }
                 message = nil
             } catch {
                 message = error.localizedDescription

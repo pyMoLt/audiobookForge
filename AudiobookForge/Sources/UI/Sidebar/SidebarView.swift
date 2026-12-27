@@ -105,7 +105,7 @@ struct SidebarView: View {
             Text("Gib einen neuen Namen für das Hörbuch ein.")
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .navigation) {
                 Menu {
                     Button {
                         showFileImporter = true
@@ -135,7 +135,7 @@ struct SidebarView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .epub].compactMap { $0 }, allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .epub, .folder].compactMap { $0 }, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result {
                 onImport(urls)
             }

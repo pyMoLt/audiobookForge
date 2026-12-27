@@ -71,6 +71,61 @@ enum EngineInventory {
         return order.map { status(of: $0, settings: settings) }
     }
 
+    /// Lightweight readiness probe using only file-existence checks (no directory
+    /// size scans or Python version subprocesses) so Settings panes can show
+    /// installed engine controls immediately on the first frame.
+    static func fastInstalledEngines(settings: AppSettings) -> Set<TTSEngineID> {
+        var ready: Set<TTSEngineID> = [.appleSystem]
+        let bridgeReady = BridgeEnvironmentManager.shared.isEnvironmentReady()
+
+        if SupertonicCoreMLRuntime.shared.isInstalled || (bridgeReady && SupertonicEnvironmentManager.shared.isReady()) {
+            ready.insert(.supertonic3)
+        }
+        if PhononEnvironmentManager.shared.isEnvironmentReady(),
+           PhononEnvironmentManager.models.contains(where: { PhononEnvironmentManager.shared.isModelReady($0) }) {
+            ready.insert(.phonon)
+        }
+        if PocketEnvironmentManager.shared.isEnvironmentReady(),
+           PocketEnvironmentManager.languages.contains(where: {
+               PocketEnvironmentManager.shared.isModelReady($0, highQuality: false)
+                   || PocketEnvironmentManager.shared.isModelReady($0, highQuality: true)
+           }) {
+            ready.insert(.pocketTTS)
+        }
+        if PiperEnvironmentManager.shared.isEnvironmentReady(),
+           PiperVoiceCatalog.allVoices.contains(where: { PiperEnvironmentManager.shared.isVoiceDownloaded($0.id) }) {
+            ready.insert(.piper)
+        }
+        if bridgeReady {
+            let repo = settings.kokoroModelRepo.isEmpty ? "mlx-community/Kokoro-82M-bf16" : settings.kokoroModelRepo
+            let repoDir = HFCacheJanitor.repoDirectory(repo, hubRoot: userHubCache)
+            let snapshots = (try? FileManager.default.contentsOfDirectory(at: repoDir.appendingPathComponent("snapshots"), includingPropertiesForKeys: nil)) ?? []
+            if snapshots.contains(where: { FileManager.default.fileExists(atPath: $0.appendingPathComponent("config.json").path) }) {
+                ready.insert(.kokoro)
+            }
+            if ["martin", "victoria", "kerstin", "anna"].contains(where: { GermanKokoroEnvironmentManager.shared.isVoiceReady($0) }) {
+                ready.insert(.kokoroGerman)
+            }
+            if GermanKokoroEnvironmentManager.shared.isVoiceReady("thorsten") {
+                ready.insert(.kokoroThorsten)
+            }
+            if OmniVoiceEnvironmentManager.shared.modelDirectory() != nil {
+                ready.insert(.omniVoice)
+            }
+            for engine in [TTSEngineID.zonos3, .ming3, .voxCPM2, .reverb] {
+                if let spec = MLXAudioModels.spec(for: engine), MLXModelStore.shared.isInstalled(spec) {
+                    ready.insert(engine)
+                }
+            }
+        }
+        for (engine, env) in [(TTSEngineID.kitten, SidecarEnvironment.kitten), (.kikiri, SidecarEnvironment.kikiri)] {
+            if env.isEnvironmentReady(), env.profile.languages.contains(where: { env.isModelReady($0) }) {
+                ready.insert(engine)
+            }
+        }
+        return ready
+    }
+
     /// What still has to be installed before `voice` can speak — in order.
     static func missingComponents(for voice: VoiceID, settings: AppSettings) -> [EngineComponent] {
         let components = status(of: voice.engine, settings: settings).components

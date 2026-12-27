@@ -130,9 +130,12 @@ def main() -> int:
         if lead_in > 0:
             pcm_out.write(silence(lead_in))
             cursor += lead_in / 1000
+        import time
         for index, text in enumerate(segments):
+            seg_t0 = time.perf_counter()
             if text.strip():
-                audio = model.generate_audio(state, speakable(text, args.lang)).reshape(-1).float().numpy()
+                with torch.no_grad():
+                    audio = model.generate_audio(state, speakable(text, args.lang)).reshape(-1).float().numpy()
                 fade = min(int(rate * 0.005), len(audio) // 4)
                 if fade > 1:
                     ramp_in = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade, dtype=np.float32)))
@@ -141,6 +144,7 @@ def main() -> int:
                     audio[-fade:] *= ramp_out
             else:
                 audio = np.zeros(0, dtype=np.float32)
+            seg_dt = time.perf_counter() - seg_t0
             pcm_out.write((np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())
             duration = len(audio) / rate
             pause = int(pauses[index]) if index < len(pauses) else 0
@@ -150,6 +154,12 @@ def main() -> int:
             timed.append({"index": index, "startSeconds": cursor, "durationSeconds": duration, "text": text})
             cursor += duration
             log(f"SEGMENT_DONE {index} {duration:.3f}")
+            try:
+                duty = int(os.environ.get("ABF_SAVER_DUTY_PCT", "100"))
+                if 10 <= duty < 100:
+                    time.sleep(min(1.5, seg_dt * (100 - duty) / float(duty)))
+            except ValueError:
+                pass
         tail = int(plan.get("tail_ms", 0))
         if tail > 0:
             pcm_out.write(silence(tail))

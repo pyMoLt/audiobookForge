@@ -97,21 +97,67 @@ enum OutputFolderTemplate: String, Codable, CaseIterable, Identifiable, Sendable
 /// extracted PDF/EPUB section boundaries. Losing an exact per-input-chapter
 /// guarantee is an accepted tradeoff: worst case a batch comes back with no
 /// headings at all and becomes one coarser chapter, never lost content.
+/// Selectable de-esser / audio-enhancement intensity applied before loudness normalization.
+enum AudioEnhancementStrength: String, Codable, CaseIterable, Identifiable, Sendable {
+    case gentle
+    case standard
+    case strong
+
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .gentle: return L("Sanft")
+        case .standard: return L("Standard")
+        case .strong: return L("Stark")
+        }
+    }
+}
+
+/// Selectable code-rendered app icons available under Settings → Appearance.
+enum AppIconStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    case classicFireplace
+    case sleepingCatPeach
+    case sleepingCatSageVinyl
+    case sleepingCatLavender
+    case sleepingCatDusk
+    case pixelBookSound
+    case minimalSoundwaveBook
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .classicFireplace: return L("Kamin & Buch")
+        case .sleepingCatPeach: return L("Schlafkatze · Pfirsich")
+        case .sleepingCatSageVinyl: return L("Schlafkatze · Salbei")
+        case .sleepingCatLavender: return L("Schlafkatze · Lavendel")
+        case .sleepingCatDusk: return L("Schlafkatze · Abend")
+        case .pixelBookSound: return L("Pixel-Buch & Klang")
+        case .minimalSoundwaveBook: return L("Minimal Klangbuch")
+        }
+    }
+}
+
 struct PromptTemplates: Codable, Sendable, Equatable {
+    var useCustomTemplates: Bool = false
     var systemPrompt: String = PromptTemplates.defaultSystemPrompt
     var userPromptTemplate: String = PromptTemplates.defaultUserPromptTemplate
     var visionPrompt: String = PromptTemplates.defaultVisionPrompt
     var visionPromptShort: String = PromptTemplates.defaultVisionPromptShort
 
+    /// Active templates actually sent to the LLM: built-in defaults when
+    /// `useCustomTemplates` is off, preserving custom drafts when toggling back.
+    var effectiveSystemPrompt: String { useCustomTemplates ? systemPrompt : Self.defaultSystemPrompt }
+    var effectiveUserPromptTemplate: String { useCustomTemplates ? userPromptTemplate : Self.defaultUserPromptTemplate }
+    var effectiveVisionPrompt: String { useCustomTemplates ? visionPrompt : Self.defaultVisionPrompt }
+    var effectiveVisionPromptShort: String { useCustomTemplates ? visionPromptShort : Self.defaultVisionPromptShort }
+
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case systemPrompt, userPromptTemplate, visionPrompt, visionPromptShort
+        case useCustomTemplates, systemPrompt, userPromptTemplate, visionPrompt, visionPromptShort
     }
 
-    // Decodes missing keys as the current default rather than throwing, so
-    // adding a field here later never invalidates an already-saved
-    // settings.json (see `AppSettings.init(from:)` for the same reasoning).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let savedPrompt = try container.decodeIfPresent(String.self, forKey: .systemPrompt) ?? PromptTemplates.defaultSystemPrompt
@@ -119,6 +165,15 @@ struct PromptTemplates: Codable, Sendable, Equatable {
         userPromptTemplate = try container.decodeIfPresent(String.self, forKey: .userPromptTemplate) ?? PromptTemplates.defaultUserPromptTemplate
         visionPrompt = try container.decodeIfPresent(String.self, forKey: .visionPrompt) ?? PromptTemplates.defaultVisionPrompt
         visionPromptShort = try container.decodeIfPresent(String.self, forKey: .visionPromptShort) ?? PromptTemplates.defaultVisionPromptShort
+        if let explicit = try container.decodeIfPresent(Bool.self, forKey: .useCustomTemplates) {
+            useCustomTemplates = explicit
+        } else {
+            // Preserve custom edits for existing users upgrading from before the toggle existed.
+            useCustomTemplates = systemPrompt != PromptTemplates.defaultSystemPrompt
+                || userPromptTemplate != PromptTemplates.defaultUserPromptTemplate
+                || visionPrompt != PromptTemplates.defaultVisionPrompt
+                || visionPromptShort != PromptTemplates.defaultVisionPromptShort
+        }
     }
 
     // Structure part tuned with an A/B run against
@@ -415,7 +470,9 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// One-time migrations of the speed defaults. 1: earlier worker counts
     /// 2→4 (and, briefly, Supertonic 8→5 steps). 2: Supertonic back to 8 steps
     /// for installs that revision 1 had moved to 5 (175x in max mode is plenty, quality first).
-    var v5SpeedDefaultsRevision: Int = 2
+    /// 3: Reverb scales cleanly to 3 workers in Maximum mode at full 16-step quality.
+    /// 4: Hardware-aware M5 Pro benchmark tuning (Phonon/Piper/Kitten/Kokoro/ZONOS3/kikiri/Ming/Pocket).
+    var v5SpeedDefaultsRevision: Int = 4
     var supertonicChunkCharacters: Int = 250
     var supertonicPauseSeconds: Double = 0.4
     /// Number of chapters synthesized in parallel (1...4). 2 gives the optimal throughput on Apple Silicon.
@@ -447,22 +504,42 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// Default voices for languages beyond German/English (fr, es, it).
     var defaultVoicesByLanguage: [String: VoiceID] = [:]
 
-    /// Workers the user chose for `engine` (before the energy profile caps
-    /// it). Without a per-engine entry, the engines that existed earlier
-    /// keep the former global setting; new engines start at their measured
-    /// optimum.
+    /// Active concrete RAM class (`16 / 24 / 48 / 64 GB+`), honoring `.auto` detection
+    /// (machines above 64 GB map onto `.gb64`).
+    var resolvedMemoryClass: HardwareMemoryClass {
+        HardwareProfile.current.resolvedMemoryClass(for: hardwareMemoryTier)
+    }
+
+    /// Safe maximum parallel workers for `engine` given the active Apple Silicon RAM class.
+    func maxSafeWorkers(for engine: TTSEngineID) -> Int {
+        HardwareProfile.current.maxSafeWorkers(for: engine, memoryClass: resolvedMemoryClass)
+    }
+
+    /// Recommended worker count for `engine` given the active Apple Silicon RAM class.
+    func recommendedWorkers(for engine: TTSEngineID) -> Int {
+        HardwareProfile.current.recommendedWorkers(for: engine, memoryClass: resolvedMemoryClass)
+    }
+
+    /// Resets per-engine worker counts to the measured recommendation for the active RAM tier.
+    mutating func applyRecommendedWorkersForCurrentHardware() {
+        let memClass = resolvedMemoryClass
+        for engine in TTSEngineID.allCases where engine.maxWorkers > 1 {
+            ttsWorkersByEngine[engine.rawValue] = HardwareProfile.current.recommendedWorkers(for: engine, memoryClass: memClass)
+        }
+    }
+
+    /// Workers the user chose for `engine` (clamped by the active RAM tier's safe cap,
+    /// before the energy profile applies its Balanced/Saver scaling).
     func ttsWorkers(for engine: TTSEngineID) -> Int {
-        // Same rule as the upgrade seeding in init(from:), so a fresh install
-        // runs the measured optimum right away (before, a new install ran
-        // Supertonic/Kokoro/Piper with the legacy 2 workers until the
-        // settings were saved and reloaded). An explicit single worker stays 1.
+        let safeMax = maxSafeWorkers(for: engine)
+        let recommended = recommendedWorkers(for: engine)
         let fallback: Int
         if engine.isPreV4 {
-            fallback = ttsParallelWorkers <= 1 ? 1 : max(ttsParallelWorkers, engine.recommendedWorkers)
+            fallback = ttsParallelWorkers <= 1 ? 1 : max(ttsParallelWorkers, recommended)
         } else {
-            fallback = engine.recommendedWorkers
+            fallback = recommended
         }
-        return max(1, min(engine.maxWorkers, ttsWorkersByEngine[engine.rawValue] ?? fallback))
+        return max(1, min(safeMax, ttsWorkersByEngine[engine.rawValue] ?? fallback))
     }
 
     /// RAM Watchdog: monitors memory usage during TTS synthesis to protect macOS from system freezes.
@@ -471,31 +548,33 @@ struct AppSettings: Codable, Sendable, Equatable {
     var ramWatchdogManualLimitGB: Double = 8.0
 
     func autoRAMLimitGB(for engine: TTSEngineID, workers: Int) -> Double {
+        let estimated: Double
         switch engine {
         case .omniVoice:
-            return max(8.0, Double(workers) * 4.5 + 2.0)
+            estimated = max(8.0, Double(workers) * 4.5 + 2.0)
         case .kokoro, .kokoroGerman, .kokoroThorsten:
-            return max(6.0, Double(workers) * 2.0 + 2.0)
+            estimated = max(6.0, Double(workers) * 2.0 + 2.0)
         case .supertonic3:
-            return max(4.0, Double(workers) * 1.5 + 1.5)
+            estimated = max(4.0, Double(workers) * 1.5 + 1.5)
         case .piper:
-            return max(3.0, Double(workers) * 0.8 + 1.5)
+            estimated = max(3.0, Double(workers) * 0.8 + 1.5)
         case .appleSystem:
-            return 2.5
+            estimated = 2.5
         case .phonon:
             // ~0.36 GB per ptts process (measured, q8, 1 thread).
-            return max(3.0, Double(workers) * 0.5 + 1.5)
+            estimated = max(3.0, Double(workers) * 0.5 + 1.5)
         case .pocketTTS:
             // ~1.0 GB per process, 2.4 GB with the 24-layer models.
-            return max(4.0, Double(workers) * (pocketHighQuality ? 2.8 : 1.3) + 1.5)
+            estimated = max(4.0, Double(workers) * (pocketHighQuality ? 2.8 : 1.3) + 1.5)
         // mlx-audio models (weights + activations per process).
-        case .zonos3: return max(4.0, Double(workers) * 2.5 + 2.0)
-        case .reverb: return max(4.0, Double(workers) * 3.0 + 2.0)
-        case .ming3: return max(6.0, Double(workers) * 5.0 + 2.0)
-        case .kitten: return max(3.0, Double(workers) * 1.0 + 1.5)
-        case .kikiri: return max(4.0, Double(workers) * 1.5 + 1.5)
-        case .voxCPM2: return max(6.0, Double(workers) * 5.0 + 2.0)
+        case .zonos3: estimated = max(4.0, Double(workers) * 2.5 + 2.0)
+        case .reverb: estimated = max(4.0, Double(workers) * 3.0 + 2.0)
+        case .ming3: estimated = max(6.0, Double(workers) * 5.0 + 2.0)
+        case .kitten: estimated = max(3.0, Double(workers) * 1.0 + 1.5)
+        case .kikiri: estimated = max(4.0, Double(workers) * 1.5 + 1.5)
+        case .voxCPM2: estimated = max(6.0, Double(workers) * 5.0 + 2.0)
         }
+        return min(estimated, resolvedMemoryClass.watchdogCeilingGB)
     }
 
     func effectiveRAMLimitGB(for engine: TTSEngineID, workers: Int) -> Double {
@@ -556,6 +635,11 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// OmniVoice (k2-fsa, MLX): iterative unmasking steps — fewer = faster,
     /// lower quality. 32 is the model default, 16 the fast lane.
     var omniVoiceSteps: Int = 32
+    /// Maximum characters per Reverb-TTS synthesis call before clause splitting.
+    /// Keeps Reverb inside its stable masked-diffusion duration band on long sentences.
+    var reverbMaxSegmentCharacters: Int = 165
+    /// Diffusion steps for Reverb-TTS (default 16 = full quality; 12–14 trades a tiny margin for speed).
+    var reverbDiffusionSteps: Int = 16
 
     /// Sidebar grouping — default groups by automatic topic.
     var sidebarGrouping: SidebarGrouping = .topic
@@ -564,6 +648,7 @@ struct AppSettings: Codable, Sendable, Equatable {
     var appearanceMode: AppearanceMode = .system
     var textSizeStep: TextSizeStep = .system
     var accent: AppAccent = .violet
+    var appIconStyle: AppIconStyle = .classicFireplace
     /// 0–100 % material strength; 0 or "reduce transparency" = opaque.
     var glassIntensity: Double = 80
     var motionMode: MotionMode = .system
@@ -584,6 +669,12 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// Energy profile on the power adapter / on battery.
     var powerModeOnAdapter: PowerMode = .maximum
     var powerModeOnBattery: PowerMode = .balanced
+    /// Apple Silicon unified memory tier preset (`.auto` detects the host Mac; >64 GB maps to `.gb64`).
+    var hardwareMemoryTier: HardwareMemoryTierSetting = .auto
+    /// Optional load cap applied exclusively in `.saver` mode (default `.full` = no extra throttling).
+    var saverPowerBudget: SaverPowerBudget = .full
+    /// Optional oMLX GPU wattage cap (Watts) applied exclusively in `.saver` mode (0 = off / full power).
+    var saverOMLXPowerLimitWatts: Int = 0
 
     var llmBaseURL: String = "http://localhost:1234/v1"
     var llmAPIKey: String = ""
@@ -957,9 +1048,9 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// calm (one fixed gain per chapter + peak limiter, keeps the
     /// engine's sample rate) or dynamic (EBU R128 loudnorm, rides the gain).
     var loudnessMode: LoudnessMode = .calm
-    /// light clean-up before normalizing — declick, mild denoise,
-    /// +2 dB presence above 5 kHz.
+    /// light clean-up before normalizing — subsonic high-pass and gentle de-esser.
     var audioEnhancementEnabled: Bool = true
+    var audioEnhancementStrength: AudioEnhancementStrength = .standard
     /// Marks settings already moved to the current audio defaults.
     var audioDefaultsRevision: Int = 1
     var loudnessTargetLUFS: Double = -18
@@ -1102,6 +1193,9 @@ struct AppSettings: Codable, Sendable, Equatable {
     /// Target character count per auto-split segment (~15 000 characters ≈
     /// 6 printed pages ≈ 10-15 minutes of narration).
     var autoSplitTargetCharacters: Int = 15000
+    /// Individual chapters longer than this threshold are also split semantically
+    /// along subheadings / plausible paragraph breaks when auto-splitting is on (0 = off).
+    var autoSplitMaxChapterCharacters: Int = 35000
 
     func minimumChapterCharacters(for type: DocumentType) -> Int {
         switch type {
@@ -1147,8 +1241,9 @@ struct AppSettings: Codable, Sendable, Equatable {
         case sentencePauseMs, paragraphPauseMs, headingPauseMs, listItemPauseMs, figurePauseMs
         case chapterLeadInMs, chapterTailMs, pauseJitterPercent, naturalPauseRhythm, pauseVariationMs
         case piperNoiseScale, piperNoiseW
-        case preferredCloneEngine, omniVoiceSteps
-        case appearanceMode, textSizeStep, accent, glassIntensity, motionMode, flowBackgroundEnabled, appLanguage, powerModeOnAdapter, powerModeOnBattery
+        case preferredCloneEngine, omniVoiceSteps, reverbMaxSegmentCharacters, reverbDiffusionSteps
+        case appearanceMode, textSizeStep, accent, appIconStyle, glassIntensity, motionMode, flowBackgroundEnabled, appLanguage, powerModeOnAdapter, powerModeOnBattery
+        case hardwareMemoryTier, saverPowerBudget, saverOMLXPowerLimitWatts
         case soundEffectsEnabled, owlPostEnabled, loadingQuipsEnabled, lesserDogEnabled, trenchRunEnabled, pixelMode, unlockedAchievements, dogPets
         case sidebarGrouping
         case kokoroGermanVoice, kokoroGermanSpeed, kokoroThorstenSpeed
@@ -1166,7 +1261,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         case visionEndpointMode, visionProvider, visionBaseURL, visionAPIKey, visionModel
         case defaultOutputFormat, outputBaseFolderPath, outputFolderTemplate
         case keepChapterAudioAfterPackaging, bundleM4BChaptersByGroup, boxLabelHandling, speakHeadingNumbers
-        case mp3Quality, aacBitrateKbps, loudnessNormalizationEnabled, loudnessMode, audioEnhancementEnabled, audioDefaultsRevision
+        case mp3Quality, aacBitrateKbps, loudnessNormalizationEnabled, loudnessMode, audioEnhancementEnabled, audioEnhancementStrength, audioDefaultsRevision
         case loudnessTargetLUFS, loudnessTruePeakDB, loudnessRangeLU
         case voicePreviewSentenceCount, voicePreviewMaxCharacters
         case promptTemplates, dependencyPathOverrides
@@ -1179,7 +1274,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         case minimumImageAreaPercent, minimumImageKilobytes, maximumImageAspectRatio, detectVectorFigures
         case removeFigureLabelText, keepFigureCaptions, visionParallelRequests, imageDescriptionLabel, removeCrossReferences
         case bookTuning, paperTuning, reportTuning
-        case autoSplitEnabled, autoSplitTargetCharacters
+        case autoSplitEnabled, autoSplitTargetCharacters, autoSplitMaxChapterCharacters
         case autoStartOMLX, autoUnloadOMLXAfterPass
         case autoStartLMStudio, autoUnloadLMStudioAfterPass
     }
@@ -1210,29 +1305,49 @@ struct AppSettings: Codable, Sendable, Equatable {
         v5SpeedDefaultsRevision = max(storedSpeedRevision, d.v5SpeedDefaultsRevision)
         supertonicChunkCharacters = try container.decodeIfPresent(Int.self, forKey: .supertonicChunkCharacters) ?? d.supertonicChunkCharacters
         supertonicPauseSeconds = try container.decodeIfPresent(Double.self, forKey: .supertonicPauseSeconds) ?? d.supertonicPauseSeconds
+        let decodedMemoryTier = try container.decodeIfPresent(HardwareMemoryTierSetting.self, forKey: .hardwareMemoryTier) ?? d.hardwareMemoryTier
+        hardwareMemoryTier = decodedMemoryTier
+        saverPowerBudget = try container.decodeIfPresent(SaverPowerBudget.self, forKey: .saverPowerBudget) ?? d.saverPowerBudget
+        saverOMLXPowerLimitWatts = try container.decodeIfPresent(Int.self, forKey: .saverOMLXPowerLimitWatts) ?? d.saverOMLXPowerLimitWatts
+        let activeMemClass = HardwareProfile.current.resolvedMemoryClass(for: decodedMemoryTier)
+
         // An empty map comes from early builds: migrate it too.
         if var stored = try container.decodeIfPresent([String: Int].self, forKey: .ttsWorkersByEngine), !stored.isEmpty {
             if storedSpeedRevision < 1 {
                 for engine in [TTSEngineID.supertonic3, .kokoro, .kokoroGerman, .kokoroThorsten, .piper] {
                     if stored[engine.rawValue] == 2 {
-                        stored[engine.rawValue] = engine.recommendedWorkers
+                        stored[engine.rawValue] = HardwareProfile.current.recommendedWorkers(for: engine, memoryClass: activeMemClass)
                     }
                 }
             }
-            // Revision 2: Piper's per-chapter bridge scales to 8 workers;
-            // lift the revision-1 value (4), keep any other own choice.
+            // Revision 2: Piper's per-chapter bridge scales higher; lift old default (4).
             if storedSpeedRevision < 2, stored[TTSEngineID.piper.rawValue] == 4 {
-                stored[TTSEngineID.piper.rawValue] = TTSEngineID.piper.recommendedWorkers
+                stored[TTSEngineID.piper.rawValue] = HardwareProfile.current.recommendedWorkers(for: .piper, memoryClass: activeMemClass)
+            }
+            // Revision 3: Reverb scales cleanly to 3 workers in Maximum mode at full quality.
+            if storedSpeedRevision < 3, stored[TTSEngineID.reverb.rawValue] == 1 {
+                stored[TTSEngineID.reverb.rawValue] = HardwareProfile.current.recommendedWorkers(for: .reverb, memoryClass: activeMemClass)
+            }
+            // Revision 4: Lift untouched previous defaults to hardware-aware benchmarked optima.
+            if storedSpeedRevision < 4 {
+                let priorDefaults: [TTSEngineID: Int] = [
+                    .phonon: 8, .piper: 8, .kitten: 8,
+                    .kokoro: 4, .kokoroGerman: 4, .kokoroThorsten: 4,
+                    .zonos3: 4, .kikiri: 6, .ming3: 2, .pocketTTS: 6,
+                ]
+                for (engine, prior) in priorDefaults where stored[engine.rawValue] == prior {
+                    stored[engine.rawValue] = HardwareProfile.current.recommendedWorkers(for: engine, memoryClass: activeMemClass)
+                }
             }
             ttsWorkersByEngine = stored
         } else {
             let ttsParallelWorkers = try container.decodeIfPresent(Int.self, forKey: .ttsParallelWorkers) ?? d.ttsParallelWorkers
-            // Upgrade from older versions: the old "Maximal" profile ran at least two
-            // workers whatever the global setting said — keep that speed by
-            // seeding every earlier engine with max(old value, optimum).
+            // Upgrade from older versions: keep at least the old setting or the hardware-aware optimum.
             var seeded: [String: Int] = [:]
             for engine in TTSEngineID.allCases where engine.isPreV4 {
-                seeded[engine.rawValue] = min(engine.maxWorkers, max(ttsParallelWorkers, engine.recommendedWorkers))
+                let safeMax = HardwareProfile.current.maxSafeWorkers(for: engine, memoryClass: activeMemClass)
+                let rec = HardwareProfile.current.recommendedWorkers(for: engine, memoryClass: activeMemClass)
+                seeded[engine.rawValue] = min(safeMax, max(ttsParallelWorkers, rec))
             }
             ttsWorkersByEngine = seeded
         }
@@ -1277,9 +1392,12 @@ struct AppSettings: Codable, Sendable, Equatable {
         // the decodeIfPresent pattern).
         preferredCloneEngine = try container.decodeIfPresent(TTSEngineID.self, forKey: .preferredCloneEngine) ?? d.preferredCloneEngine
         omniVoiceSteps = try container.decodeIfPresent(Int.self, forKey: .omniVoiceSteps) ?? d.omniVoiceSteps
+        reverbMaxSegmentCharacters = try container.decodeIfPresent(Int.self, forKey: .reverbMaxSegmentCharacters) ?? d.reverbMaxSegmentCharacters
+        reverbDiffusionSteps = try container.decodeIfPresent(Int.self, forKey: .reverbDiffusionSteps) ?? d.reverbDiffusionSteps
         appearanceMode = try container.decodeIfPresent(AppearanceMode.self, forKey: .appearanceMode) ?? d.appearanceMode
         textSizeStep = try container.decodeIfPresent(TextSizeStep.self, forKey: .textSizeStep) ?? d.textSizeStep
         accent = try container.decodeIfPresent(AppAccent.self, forKey: .accent) ?? d.accent
+        appIconStyle = try container.decodeIfPresent(AppIconStyle.self, forKey: .appIconStyle) ?? d.appIconStyle
         glassIntensity = try container.decodeIfPresent(Double.self, forKey: .glassIntensity) ?? d.glassIntensity
         motionMode = try container.decodeIfPresent(MotionMode.self, forKey: .motionMode) ?? d.motionMode
         flowBackgroundEnabled = try container.decodeIfPresent(Bool.self, forKey: .flowBackgroundEnabled) ?? d.flowBackgroundEnabled
@@ -1354,6 +1472,7 @@ struct AppSettings: Codable, Sendable, Equatable {
         loudnessNormalizationEnabled = try container.decodeIfPresent(Bool.self, forKey: .loudnessNormalizationEnabled) ?? d.loudnessNormalizationEnabled
         loudnessMode = try container.decodeIfPresent(LoudnessMode.self, forKey: .loudnessMode) ?? d.loudnessMode
         audioEnhancementEnabled = try container.decodeIfPresent(Bool.self, forKey: .audioEnhancementEnabled) ?? d.audioEnhancementEnabled
+        audioEnhancementStrength = try container.decodeIfPresent(AudioEnhancementStrength.self, forKey: .audioEnhancementStrength) ?? d.audioEnhancementStrength
         loudnessTargetLUFS = try container.decodeIfPresent(Double.self, forKey: .loudnessTargetLUFS) ?? d.loudnessTargetLUFS
         loudnessTruePeakDB = try container.decodeIfPresent(Double.self, forKey: .loudnessTruePeakDB) ?? d.loudnessTruePeakDB
         loudnessRangeLU = try container.decodeIfPresent(Double.self, forKey: .loudnessRangeLU) ?? d.loudnessRangeLU
@@ -1401,5 +1520,6 @@ struct AppSettings: Codable, Sendable, Equatable {
         reportTuning = try container.decodeIfPresent(DocumentTypeTuning.self, forKey: .reportTuning) ?? d.reportTuning
         autoSplitEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoSplitEnabled) ?? d.autoSplitEnabled
         autoSplitTargetCharacters = try container.decodeIfPresent(Int.self, forKey: .autoSplitTargetCharacters) ?? d.autoSplitTargetCharacters
+        autoSplitMaxChapterCharacters = try container.decodeIfPresent(Int.self, forKey: .autoSplitMaxChapterCharacters) ?? d.autoSplitMaxChapterCharacters
     }
 }

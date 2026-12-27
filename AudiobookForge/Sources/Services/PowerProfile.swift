@@ -142,57 +142,73 @@ final class PowerMonitor {
     }
 
     /// The mode in force now. macOS Low Power Mode always wins.
+    /// Synchronizes thread-safe `PowerProfile` snapshots (mode, memory class, Saver budget).
     func mode(for settings: AppSettings) -> PowerMode {
         let mode = systemLowPower ? .saver : (onAdapter ? settings.powerModeOnAdapter : settings.powerModeOnBattery)
         PowerProfile.current = mode
+        PowerProfile.currentMemoryClass = settings.resolvedMemoryClass
+        PowerProfile.currentSaverBudget = settings.saverPowerBudget
         return mode
     }
 }
 
-/// Thread-safe snapshot of the mode in force, for work off the main actor
-/// (engine processes, pipeline).
+/// Thread-safe snapshot of the mode, active RAM class, and optional Saver budget
+/// for work off the main actor (engine processes, pipeline, LLM client).
 enum PowerProfile {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var stored: PowerMode = .balanced
+    nonisolated(unsafe) private static var storedMemoryClass: HardwareMemoryClass = HardwareProfile.current.detectedMemoryClass
+    nonisolated(unsafe) private static var storedSaverBudget: SaverPowerBudget = .full
 
     static var current: PowerMode {
         get { lock.withLock { stored } }
         set { lock.withLock { stored = newValue } }
     }
+
+    static var currentMemoryClass: HardwareMemoryClass {
+        get { lock.withLock { storedMemoryClass } }
+        set { lock.withLock { storedMemoryClass = newValue } }
+    }
+
+    static var currentSaverBudget: SaverPowerBudget {
+        get { lock.withLock { storedSaverBudget } }
+        set { lock.withLock { storedSaverBudget = newValue } }
+    }
 }
 
 /// CPU threads per chapter process for ONNX engines (Piper, Kitten): the
-/// cores shared out among the parallel workers. Uncapped, every process
-/// took all cores and more workers got slower (M5 Pro: Piper
-/// 8 processes 54x uncapped vs 179x with 2 threads each; Kitten 8 × 2 112x).
+/// cores shared out among the parallel workers via integer floor division so
+/// `workers * threads` never oversubscribes physical cores (measured on M5 Pro:
+/// Piper 10w × 2t oversubscribed = 111x vs 12w × 1t = 148x; Kitten 12w × 1t = 109x).
 ///
-/// Per energy profile (saver frugal, balanced in
-/// between, maximum everything): Maximal shares out all cores, Ausgewogen
-/// half of them, Stromsparend gives its single worker 4 threads (it runs on
-/// the efficiency cores anyway).
+/// Per energy profile: Maximal shares out all cores, Ausgewogen half of them,
+/// Stromsparend gives its single worker up to 4 threads on efficiency cores.
 enum CPUShare {
     static func threadsPerWorker(workers: Int, mode: PowerMode = PowerProfile.current,
                                  cores: Int = ProcessInfo.processInfo.activeProcessorCount) -> Int {
-        let budget: Double
+        let budget: Int
         switch mode {
-        case .maximum: budget = Double(cores)
-        case .balanced: budget = Double(cores) / 2
-        // One worker on the efficiency cores (background QoS): 4 threads
+        case .maximum: budget = max(1, cores)
+        case .balanced: budget = max(1, cores / 2)
+        // One worker on the efficiency cores (background QoS): up to 4 threads
         // there (Piper 12.5x → 20x, Kitten 7.9x → 10.8x), still frugal.
         case .saver: return min(4, max(1, cores))
         }
-        return max(1, Int((budget / Double(max(1, workers))).rounded()))
+        return max(1, budget / max(1, workers))
     }
 }
 
 extension Process {
-    /// Applies the energy profile to a speech-engine process: scheduling
-    /// class and the MLX cache cap. Call right before `run()`.
+    /// Applies the active energy profile, RAM-tier MLX cache ceiling, and optional
+    /// Saver duty-cycle pacing to a speech-engine process. Call right before `run()`.
     func applyPowerProfile() {
         let mode = PowerProfile.current
+        let memClass = PowerProfile.currentMemoryClass
+        let saverBudget = PowerProfile.currentSaverBudget
         qualityOfService = mode.processQoS
         var env = environment ?? ProcessInfo.processInfo.environment
-        env["ABF_MLX_CACHE_MB"] = String(mode.mlxCacheMB)
+        env["ABF_MLX_CACHE_MB"] = String(memClass.mlxCacheMB(for: mode))
+        env["ABF_SAVER_DUTY_PCT"] = mode == .saver ? String(saverBudget.dutyCyclePercent) : "100"
         environment = env
     }
 }

@@ -38,7 +38,10 @@ struct SummarizerClient: Sendable {
         var totalCalls: Int
         var completedCharacters: Int
         var totalCharacters: Int
+        /// Combined throughput across all parallel streams (tokens/sec).
         var lastTokensPerSecond: Double?
+        /// Number of concurrent LLM calls active during this pass.
+        var parallelStreams: Int = 1
     }
 
     /// One resulting audiobook chapter from an AI-summarization run: either
@@ -118,20 +121,27 @@ struct SummarizerClient: Sendable {
             let pieces = combinedRaw.count > budget ? Self.chunk(text: combinedRaw, maxCharacters: budget) : [combinedRaw]
             var previousPiece: String?
             for (pieceIndex, piece) in pieces.enumerated() {
-                let pieceLabel = pieces.count > 1 ? " (Teil \(pieceIndex + 1)/\(pieces.count))" : ""
+                let pieceLabel = pieces.count > 1 ? String(format: L(" (Teil %d/%d)"), pieceIndex + 1, pieces.count) : ""
                 let context = useContinuity && pieceIndex > 0 && previousPiece != nil && !Self.startsWithTopicBoundary(piece)
                     ? Self.contextTail(of: previousPiece!) : nil
-                items.append(WorkItem(order: items.count, batchNumber: batchNumber, chapterCount: indices.count, parentTitle: batchChapters[0].title, piece: piece, label: "Abschnitt \(batchNumber + 1)/\(batches.count)\(pieceLabel)", context: context))
+                let label = String(format: L("Abschnitt %d/%d%@"), batchNumber + 1, batches.count, pieceLabel)
+                items.append(WorkItem(order: items.count, batchNumber: batchNumber, chapterCount: indices.count, parentTitle: batchChapters[0].title, piece: piece, label: label, context: context))
                 previousPiece = piece
             }
         }
 
         let totalCharacters = items.reduce(0) { $0 + $1.piece.count }
-        let progressState = LockedBox(Progress(completedCalls: 0, totalCalls: items.count, completedCharacters: 0, totalCharacters: totalCharacters))
-        onStructuredProgress?(progressState.withLock { $0 })
         let parallel = min(PowerProfile.current.llmRequests(configured: settings.activeParallelRequests), max(1, items.count))
+        let progressState = LockedBox(Progress(completedCalls: 0, totalCalls: items.count, completedCharacters: 0, totalCharacters: totalCharacters, parallelStreams: parallel))
+        onStructuredProgress?(progressState.withLock { $0 })
         onProgress?(String(format: L("%d LLM-Aufruf(e) geplant, %d parallel, Thinking: %@."), items.count, parallel, settings.activeGenerationOptions.thinkingMode.displayName))
 
+        struct SpeedTracker {
+            let startedAt = Date()
+            var totalTokens = 0
+            var completedStreamRates: [Double] = []
+        }
+        let speedTracker = LockedBox(SpeedTracker())
         let llm = LLMClient(settings: settings)
         let responses: [Int: [String]] = try await withThrowingTaskGroup(of: (Int, [String]).self) { group in
             var next = 0
@@ -139,8 +149,27 @@ struct SummarizerClient: Sendable {
             func launch(_ item: WorkItem) {
                 group.addTask {
                     onProgress?(String(format: L("Fasse %@ zusammen (%d Kapitel, ~%dk Zeichen) …"), item.label, item.chapterCount, item.piece.count / 1000))
-                    let texts = try await self.summarizePiece(item.piece, bookTitle: bookTitle, outputLanguage: outputLanguage, llm: llm, contextWindow: contextWindow, label: item.label, depth: 0, context: item.context, onProgress: onProgress) { tps in
-                        progressState.withLock { $0.lastTokensPerSecond = tps }
+                    let texts = try await self.summarizePiece(item.piece, bookTitle: bookTitle, outputLanguage: outputLanguage, llm: llm, contextWindow: contextWindow, label: item.label, depth: 0, context: item.context, onProgress: onProgress) { tokens, streamTPS in
+                        let combinedTPS: Double? = speedTracker.withLock { tracker in
+                            if let tokens, tokens > 0 { tracker.totalTokens += tokens }
+                            if let streamTPS, streamTPS > 0 { tracker.completedStreamRates.append(streamTPS) }
+                            let elapsed = Date().timeIntervalSince(tracker.startedAt)
+                            if tracker.completedStreamRates.count >= parallel, tracker.totalTokens > 0, elapsed > 0.25 {
+                                // Real wall-clock aggregate throughput across all concurrent streams.
+                                return Double(tracker.totalTokens) / elapsed
+                            }
+                            if !tracker.completedStreamRates.isEmpty {
+                                // Before the first full parallel wave finishes, estimate aggregate
+                                // throughput from the mean per-stream rate × active concurrency.
+                                let recent = tracker.completedStreamRates.suffix(max(1, parallel))
+                                let avgStream = recent.reduce(0, +) / Double(recent.count)
+                                return avgStream * Double(max(1, parallel))
+                            }
+                            return nil
+                        }
+                        if let combinedTPS {
+                            progressState.withLock { $0.lastTokensPerSecond = combinedTPS }
+                        }
                     }
                     let snapshot = progressState.withLock { state -> Progress in
                         state.completedCalls += 1
@@ -158,6 +187,15 @@ struct SummarizerClient: Sendable {
                 collected[order] = texts
                 if next < items.count {
                     try Task.checkCancellation()
+                    // For non-oMLX backends (which lack per-request wattage caps),
+                    // honor an explicit Saver load budget via a brief cooldown between
+                    // sequential requests so sustained power draw and fan noise stay low.
+                    if PowerProfile.current == .saver,
+                       settings.llmProvider != .omlx,
+                       settings.saverPowerBudget != .full {
+                        let pauseMs: UInt64 = settings.saverPowerBudget == .ultraQuiet ? 1200 : 500
+                        try? await Task.sleep(for: .milliseconds(pauseMs))
+                    }
                     launch(items[next]); next += 1
                 }
             }
@@ -204,10 +242,10 @@ struct SummarizerClient: Sendable {
     /// drop the end of the section — instead the piece is halved at a
     /// paragraph boundary and each half summarized on its own (up to two
     /// levels deep). Returns one response per final sub-piece, in order.
-    private func summarizePiece(_ piece: String, bookTitle: String, outputLanguage: String?, llm: LLMClient, contextWindow: Int?, label: String, depth: Int, context: String?, onProgress: (@Sendable (String) -> Void)?, onSpeed: @escaping @Sendable (Double) -> Void) async throws -> [String] {
+    private func summarizePiece(_ piece: String, bookTitle: String, outputLanguage: String?, llm: LLMClient, contextWindow: Int?, label: String, depth: Int, context: String?, onProgress: (@Sendable (String) -> Void)?, onSpeed: @escaping @Sendable (Int?, Double?) -> Void) async throws -> [String] {
         try Task.checkCancellation()
         let sanitized = Self.sanitizeHeadingMarkers(piece)
-        var prompt = fillTemplate(settings.promptTemplates.userPromptTemplate, text: sanitized, bookTitle: bookTitle)
+        var prompt = fillTemplate(settings.promptTemplates.effectiveUserPromptTemplate, text: sanitized, bookTitle: bookTitle)
         if let context, settings.aiChapterContinuityEnabled {
             prompt += "\n\n" + ResponsePostprocess.contextMarker + "\n" + context
         }
@@ -215,12 +253,13 @@ struct SummarizerClient: Sendable {
             // Explicit target language overrides "same language as the source".
             prompt += "\n\nWrite the entire output, including the headings, in \(outputLanguage)."
         }
-        let completion = try await llm.complete(system: settings.promptTemplates.systemPrompt, user: prompt, purpose: .summary, inputCharacters: prompt.count + settings.promptTemplates.systemPrompt.count, contextWindow: contextWindow)
-        if let tps = completion.tokensPerSecond { onSpeed(tps) }
+        let systemPrompt = settings.promptTemplates.effectiveSystemPrompt
+        let completion = try await llm.complete(system: systemPrompt, user: prompt, purpose: .summary, inputCharacters: prompt.count + systemPrompt.count, contextWindow: contextWindow)
+        onSpeed(completion.completionTokens, completion.tokensPerSecond)
 
         // Defensive cleanup: meta phrases, collapsed duplicate
         // headings, and an echoed continuity context never reach narration.
-        var content = ResponsePostprocess.clean(completion.content, echoedContext: (context != nil && settings.aiChapterContinuityEnabled) ? context : nil)
+        let content = ResponsePostprocess.clean(completion.content, echoedContext: (context != nil && settings.aiChapterContinuityEnabled) ? context : nil)
 
         var stats = String(format: L("%d Zeichen, %.0f s"), content.count, completion.durationSeconds)
         if let tokens = completion.completionTokens { stats += String(format: L(", %d Tokens"), tokens) }
@@ -264,8 +303,17 @@ struct SummarizerClient: Sendable {
         let piece = item.piece
         let sections = Self.parseHeadedSections(response, fallbackTitle: parentTitle)
         if sections.isEmpty {
-            // Overlong heading-less answers are split later by
-            // `splitOversizedChapters` (configurable max length).
+            // Local zero-cost fallback: inspect standalone subheadings before falling
+            // back to a single chapter (overlong chapters are split semantically later).
+            let dummy = Chapter(title: parentTitle, rawText: response, cleanedText: response, order: 0)
+            let localSplit = SmartChapterSplitter.splitAtDetectedSubheadings(chapter: dummy, minimumPartCharacters: 600)
+            if localSplit.count >= 2 {
+                let groupTitle = documentType == .book ? parentTitle : nil
+                onProgress?(String(format: L("%d Kapitel-Abschnitte lokal erkannt."), localSplit.count))
+                return localSplit.map {
+                    AIChapterResult(title: $0.title, groupTitle: groupTitle, sourceText: piece, summarizedText: $0.cleanedText)
+                }
+            }
             onProgress?(L("Keine Zwischenüberschriften — wird als 1 Kapitel übernommen."))
             return [AIChapterResult(title: parentTitle, sourceText: piece, summarizedText: response)]
         }

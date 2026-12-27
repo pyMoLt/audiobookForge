@@ -59,6 +59,7 @@ struct RunProgress: Sendable, Equatable {
     var llmCharactersDone = 0
     var llmCharactersTotal = 0
     var llmTokensPerSecond: Double?
+    var llmParallelStreams: Int = 1
     var llmRateSamples: [RateSample] = []
 
     // Synthesis — one entry per active worker, keyed by chapter index.

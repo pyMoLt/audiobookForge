@@ -4,7 +4,8 @@ import AppKit
 /// Sheets: SwiftUI presents sheets on macOS without a resize
 /// handle. `resizableSheet` opens a dialog at its preferred size (shrunk to
 /// the window it covers), lets the user drag it larger or down to a floor,
-/// and lays the content out flexibly in between.
+/// and lays the content out flexibly in between without a first-frame jump.
+@MainActor
 enum SheetSizing {
     static var windowSize: CGSize {
         let window = NSApp.mainWindow ?? NSApp.windows.first { $0.isVisible && $0.sheetParent == nil && $0.contentView != nil }
@@ -28,7 +29,8 @@ extension View {
     }
 }
 
-/// Makes the hosting sheet window resizable once it is attached.
+/// Makes the hosting sheet window resizable and sets its initial size synchronously
+/// as soon as it attaches to its sheet window, eliminating the delayed layout jump.
 private struct SheetWindowResizer: NSViewRepresentable {
     let opening: CGSize
     let floor: CGSize
@@ -49,19 +51,35 @@ private struct SheetWindowResizer: NSViewRepresentable {
 
         required init?(coder: NSCoder) { nil }
 
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            // The sheet is attached to its parent only after this call.
-            DispatchQueue.main.async { [weak self] in self?.configure() }
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            if let newWindow {
+                configure(window: newWindow)
+            }
         }
 
-        private func configure() {
-            guard !configured, let window, window.sheetParent != nil || window.isSheet else { return }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window {
+                configure(window: window)
+            } else {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let window = self.window else { return }
+                    self.configure(window: window)
+                }
+            }
+        }
+
+        private func configure(window: NSWindow) {
+            guard !configured, window.sheetParent != nil || window.isSheet else { return }
             configured = true
             window.styleMask.insert(.resizable)
             window.contentMinSize = floor
             window.contentMaxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-            window.setContentSize(opening)
+            let current = window.contentLayoutRect.size
+            if abs(current.width - opening.width) > 4 || abs(current.height - opening.height) > 4 {
+                window.setContentSize(opening)
+            }
         }
     }
 }

@@ -15,7 +15,16 @@ enum AudioPolish {
     /// with one worker. On neural TTS it touched ~2 % of samples, mostly S and
     /// plosive sounds (false positives); segment edges get fades in the
     /// engines/bridges instead, and the quality check still flags clicks.
-    static let enhancementFilter = "highpass=f=65,deesser=i=0.25:m=0.5:f=0.5:s=o"
+    /// De-esser intensity for audio enhancement (user-selectable under Output → Advanced).
+    static func enhancementFilter(strength: AudioEnhancementStrength = .standard) -> String {
+        switch strength {
+        case .gentle:   return "highpass=f=65,deesser=i=0.14:m=0.45:f=0.5:s=o"
+        case .standard: return "highpass=f=65,deesser=i=0.25:m=0.5:f=0.5:s=o"
+        case .strong:   return "highpass=f=65,deesser=i=0.40:m=0.55:f=0.5:s=o"
+        }
+    }
+
+    static let enhancementFilter = enhancementFilter(strength: .standard)
 
     /// Appended to the streaming pass in calm mode: measures the loudness of
     /// exactly what lands in the stage file while it streams, so the calm
@@ -71,7 +80,9 @@ enum AudioPolish {
     /// Filters for the streaming pass: clean-up, and loudnorm when dynamic.
     static func streamingFilters(_ settings: AppSettings) -> [String] {
         var filters: [String] = []
-        if settings.audioEnhancementEnabled { filters.append(enhancementFilter) }
+        if settings.audioEnhancementEnabled {
+            filters.append(enhancementFilter(strength: settings.audioEnhancementStrength))
+        }
         if settings.loudnessNormalizationEnabled, settings.loudnessMode == .dynamic {
             filters.append(dynamicLoudnessFilter(settings))
         }

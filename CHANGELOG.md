@@ -2,6 +2,32 @@
 
 All notable changes to **AudiobookForge** are documented in this file.
 
+## [5.2.2] - 2026-12-27
+
+### Added
+- **Apple Silicon hardware detection & RAM profiles (`16 / 24 / 48 / 64 GB+`)**: detects chip, P-/E-cores, and unified memory under *Settings → Performance* (machines above 64 GB map cleanly onto `64 GB+`), scaling safe max worker caps, MLX buffer cache (`ABF_MLX_CACHE_MB`), and the physical RAM-watchdog ceiling to prevent OOM on smaller Macs — plus a 1-click *Apply recommendations* button.
+- **Optional Saver-only power limit (off / full by default)**: under *Settings → Performance → Advanced · Power Limit (Saver only)*, optionally throttle local speech-engine sustained draw (`Full / Quiet 65% / Very quiet 40%`) via inter-segment pacing and/or send oMLX's official per-request `gpu_power_limit_w` cap (`10…60 W`) exclusively when Saver mode is active.
+- **Top-right Always-on-Top pin button**: quick toggle in the Library and Settings toolbar matching the Player's pin button so window pinning can be switched from anywhere in the app.
+- **Selectable code-rendered app icons**: choose between *Fireplace & Book*, four *Sleeping Cat* pixel variants, *Pixel Book & Sound*, and *Minimal Soundwave Book* live under *Settings → Appearance*.
+- **Batch folder import & automatic book queue**: drag-and-drop or pick entire folders of PDFs/EPUBs (recursively skipping hidden files and `__MACOSX`), configure each book, and let queued books synthesize back-to-back with automatic engine and Metal memory release between stages and books.
+- **Chapter text & progress preview during creation + live pre-synthesis voice/speed switch**: click any chapter in the workshop to inspect its original and condensed text live; switch narrator voice or speed before synthesis starts.
+- **Custom chat parameters & prompt template modes**: add typed `CustomChatKwarg` entries (`chat_template_kwargs` or top-level request body) globally or per Model Profile, delete saved Model Profiles directly, switch between *Default* and *Custom Templates* without losing custom drafts, and edit prompts with live syntax highlighting for `{{placeholders}}` and `## ` headings.
+- **Selectable audio enhancement strength**: pick *Gentle*, *Standard*, or *Strong* de-essing under *Settings → Output*.
+- **Full 5-language localization (`de`, `en`, `fr`, `es`, `it`)**: all 1,888 catalog entries translated across German, English, French, Spanish, and Italian (with technical pipeline/LLM logs kept in English for FR/ES/IT).
+
+### Changed
+- **Benchmarked engine throughput optimizations (full audio quality preserved)**: removed per-segment `mx.clear_cache()` thrashing across MLX bridges (batched cleanup every 20 segments + `finally`), switched ONNX thread sharing (`CPUShare`) to floor division to eliminate oversubscription, switched Pocket TTS to `torch.no_grad()`, and tuned hardware-aware Maximum/Balanced defaults (M5 Pro 48 GB peaks: Phonon `155×`, Piper `148×`, Supertonic CoreML `180×` Release, Kitten `109×`, Kokoro DE `50×`, Reverb `39.5×` at full 16 steps, Pocket `31×`, kikiri-de `28.5×`, ZONOS3 `17.7×`, Ming-3.0 `7.6×`).
+- **Aggregated parallel LLM `Tokens/s`**: when running multiple concurrent LLM calls, the workshop now reports true combined throughput (e.g. `198 tokens/s (2× parallel)`) instead of a single stream's rate.
+- **Universal PDF extraction & smart auto-splitting**: spanning-band two-column PDF ordering, paired two-column glossary/table row detection, unnumbered IMRaD paper heading detection, `ChapterHierarchyPolicy` (keeps standard papers flat while grouping large textbooks), and oversized-chapter semantic subdivision.
+- **Reverb-TTS stability on long German sentences**: clause-level splitting (`reverbMaxSegmentCharacters`, default `165`), untrimmed reference token caching, and configurable diffusion steps (`16` default) eliminate tail hallucinations and silence drift.
+- **Cleaner Settings layout & modernized Setup Assistant**: surfaced Appearance preview, Glass, and Pixel Detail (with live cat preview) at top level; hid engine-specific sliders when an engine is not installed; ensured runtimes always install before voices/models; modernized the 3-path Setup Assistant (Supertonic CoreML / Kokoro MLX / macOS Voices + inline LLM setup).
+
+### Fixed
+- **kikiri-de parallel startup race**: fixed concurrent `shorten_espeak_data_path()` directory rename collision when running multiple workers.
+- **Settings scroll reset & instant installed-engine visibility**: switching Settings tabs now resets scroll position to the top, and installed engine worker rows appear immediately on first expansion.
+- **Chapter split editor instant full-width layout** and close (`×`) button on the Summary Diff sheet.
+- **Smart auto-split preservation**: prevented `ChapterRebundler` from re-merging freshly auto-split monolithic documents on import.
+
 ## [5.2.1] - 2026-12-27
 
 ### Added

@@ -7,7 +7,7 @@ pause planner) and synthesizes it with OmniVoice (k2-fsa, MLX weights from
 mlx-community/OmniVoice-bfloat16) via mlx-audio, streaming raw 16-bit mono PCM
 (s16le) on stdout so the Swift side can pipe it straight into ffmpeg — no
 uncompressed audio is ever written to disk. Progress markers go to stderr
-(same protocol as kokoro_bridge.py, plus the plan-8.4 pause plan via
+(same protocol as kokoro_bridge.py, plus the structured pause plan via
 --pauses-json).
 
 OmniVoice is a non-autoregressive masked-diffusion model: generation needs a
@@ -24,6 +24,7 @@ Protocol (stderr, one line each, ASCII):
 """
 
 import argparse
+import gc
 import json
 import os
 import sys
@@ -198,8 +199,10 @@ def main() -> int:
                 silence = np.zeros(int(sample_rate * pause_ms / 1000), dtype=np.float32)
                 pcm_out.write((silence * 32767.0).astype("<i2").tobytes())
             protocol(f"SEGMENT_DONE {index} {duration + pause_seconds:.3f}")
-            if _mlx is not None:
-                _mlx.clear_cache()
+            if (index + 1) % 15 == 0:
+                gc.collect()
+                if _mlx is not None:
+                    _mlx.clear_cache()
 
         if chunk_count == 0 or sample_rate is None:
             protocol("ERROR no audio segments were generated")
@@ -228,6 +231,15 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         protocol(f"ERROR generation failed: {exc}")
         return 1
+    finally:
+        try:
+            del model
+            del audio_tokenizer
+            gc.collect()
+            if _mlx is not None:
+                _mlx.clear_cache()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 if __name__ == "__main__":

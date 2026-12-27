@@ -104,6 +104,73 @@ enum LLMThinkingMode: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// User-defined parameter sent with LLM requests — either inside
+/// `chat_template_kwargs` (for future template flags) or at the top level of
+/// the OpenAI-compatible JSON request body (for future sampling/reasoning knobs).
+struct CustomChatKwarg: Codable, Identifiable, Equatable, Sendable {
+    enum ValueType: String, Codable, CaseIterable, Identifiable, Sendable {
+        case bool
+        case int
+        case double
+        case string
+        case json
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .bool: return L("Bool")
+            case .int: return L("Ganzzahl")
+            case .double: return L("Zahl")
+            case .string: return L("Text")
+            case .json: return "JSON"
+            }
+        }
+    }
+
+    enum Placement: String, Codable, CaseIterable, Identifiable, Sendable {
+        case chatTemplateKwargs
+        case topLevelBody
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .chatTemplateKwargs: return "chat_template_kwargs"
+            case .topLevelBody: return L("Request-Body")
+            }
+        }
+    }
+
+    var id: UUID = UUID()
+    var key: String
+    var valueType: ValueType = .bool
+    var rawValue: String = "false"
+    var placement: Placement = .chatTemplateKwargs
+    var isEnabled: Bool = true
+
+    /// Converts `rawValue` to a JSONSerialization-compatible value, or nil if invalid.
+    func parsedJSONValue() -> Any? {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch valueType {
+        case .bool:
+            let lower = trimmed.lowercased()
+            if ["true", "1", "yes", "ja", "on", "an"].contains(lower) { return true }
+            if ["false", "0", "no", "nein", "off", "aus"].contains(lower) { return false }
+            return nil
+        case .int:
+            return Int(trimmed)
+        case .double:
+            return Double(trimmed.replacingOccurrences(of: ",", with: "."))
+        case .string:
+            return rawValue
+        case .json:
+            guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { return nil }
+            return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        }
+    }
+}
+
 /// Per-provider generation parameters. Every sampling field is optional on
 /// purpose: `nil` means "don't send it", which makes oMLX (and LM Studio)
 /// apply the preset configured for whichever model is loaded. That keeps
@@ -137,6 +204,8 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
     /// Optional `chat_template_kwargs.preserve_thinking` switch (Qwen 4 / hybrid
     /// reasoning models): nil = template default, true/false = explicitly sent.
     var preserveThinking: Bool? = nil
+    /// Arbitrary future-proof parameters sent in `chat_template_kwargs` or top-level body.
+    var customChatKwargs: [CustomChatKwarg] = []
 
     static let minimumThinkingBudget = 1024
 
@@ -144,7 +213,7 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case temperature, topP, topK, minP, presencePenalty, repetitionPenalty, seed
-        case maxOutputTokens, usesServerMaxTokens, thinkingMode, thinkingBudgetTokens, reasoningEffort, preserveThinking
+        case maxOutputTokens, usesServerMaxTokens, thinkingMode, thinkingBudgetTokens, reasoningEffort, preserveThinking, customChatKwargs
     }
 
     init(from decoder: Decoder) throws {
@@ -163,6 +232,7 @@ struct LLMGenerationOptions: Codable, Sendable, Equatable {
         thinkingBudgetTokens = try c.decodeIfPresent(Int.self, forKey: .thinkingBudgetTokens) ?? d.thinkingBudgetTokens
         reasoningEffort = try c.decodeIfPresent(String.self, forKey: .reasoningEffort) ?? d.reasoningEffort
         preserveThinking = try c.decodeIfPresent(Bool.self, forKey: .preserveThinking)
+        customChatKwargs = try c.decodeIfPresent([CustomChatKwarg].self, forKey: .customChatKwargs) ?? d.customChatKwargs
     }
 
     /// Only when thinking is explicitly on; otherwise the server decides.
@@ -253,6 +323,8 @@ struct LLMModelProfile: Codable, Identifiable, Sendable, Equatable {
         if let t = options.temperature { parts.append(String(format: "Temp %.2f", t)) }
         if let p = options.topP { parts.append(String(format: "Top P %.2f", p)) }
         if let pp = options.presencePenalty { parts.append(String(format: "Presence %.1f", pp)) }
+        let enabledCustom = options.customChatKwargs.filter { $0.isEnabled && !$0.key.trimmingCharacters(in: .whitespaces).isEmpty }.count
+        if enabledCustom > 0 { parts.append("+\(enabledCustom) Kwargs") }
         return parts.joined(separator: " · ")
     }
 
@@ -550,7 +622,7 @@ struct LLMClient: Sendable {
         if let v = opts.seed { body["seed"] = v }
         body["max_tokens"] = opts.maxOutputTokens ?? (opts.usesServerMaxTokens ? nil : Self.automaticMaxTokens(inputCharacters: inputCharacters, options: opts, contextWindow: contextWindow))
 
-        var templateKwargs: [String: Bool] = [:]
+        var templateKwargs: [String: Any] = [:]
         switch opts.thinkingMode {
         case .modelDefault:
             break
@@ -560,9 +632,6 @@ struct LLMClient: Sendable {
         if let preserve = opts.preserveThinking {
             templateKwargs["preserve_thinking"] = preserve
         }
-        if !templateKwargs.isEmpty {
-            body["chat_template_kwargs"] = templateKwargs
-        }
         if opts.thinkingMode != .off {
             if effectiveProvider == .omlx, let budget = opts.effectiveThinkingBudget {
                 body["thinking_budget"] = budget
@@ -571,6 +640,28 @@ struct LLMClient: Sendable {
             if !effort.isEmpty {
                 body["reasoning_effort"] = effort
             }
+        }
+        // Optional GPU wattage ceiling for oMLX, strictly scoped to Saver mode.
+        // oMLX enforces this natively per request and restores full power afterward.
+        if effectiveProvider == .omlx,
+           PowerProfile.current == .saver,
+           settings.saverOMLXPowerLimitWatts >= 5 {
+            body["gpu_power_limit_w"] = min(1000, settings.saverOMLXPowerLimitWatts)
+        }
+        // Apply custom chat_template_kwargs and top-level parameters last so
+        // users can override or add keys for any future model family.
+        for kwarg in opts.customChatKwargs where kwarg.isEnabled {
+            let cleanKey = kwarg.key.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanKey.isEmpty, let value = kwarg.parsedJSONValue() else { continue }
+            switch kwarg.placement {
+            case .chatTemplateKwargs:
+                templateKwargs[cleanKey] = value
+            case .topLevelBody:
+                body[cleanKey] = value
+            }
+        }
+        if !templateKwargs.isEmpty {
+            body["chat_template_kwargs"] = templateKwargs
         }
         return body
     }

@@ -137,6 +137,20 @@ struct ContentView: View {
                     .help("Seitenleiste ein-/ausblenden (⌃⌘S)")
                     .keyboardShortcut("s", modifiers: [.control, .command])
                 }
+                if selection == .home || selection?.isSettings == true {
+                    ToolbarSpacer(.flexible)
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            alwaysOnTop.toggle()
+                            NSApp.setAlwaysOnTop(alwaysOnTop)
+                        } label: {
+                            Image(systemName: alwaysOnTop ? "pin.fill" : "pin")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(alwaysOnTop ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                        }
+                        .help(alwaysOnTop ? L("Immer im Vordergrund (aktiv)") : L("Immer im Vordergrund anheften"))
+                    }
+                }
             }
 
             if showsAmbientVisuals, powerMode.animates, let scene = playback.ambient.scene {
@@ -199,8 +213,14 @@ struct ContentView: View {
         .environment(fun)
         .tint(accent.textColor)
         .onChange(of: settingsStore.settings.appearanceMode) { _, newValue in applyAppearance(newValue) }
+        .onChange(of: settingsStore.settings.appIconStyle) { _, newValue in AppIconRenderer.apply(newValue) }
         .onChange(of: alwaysOnTop) { _, newValue in applyAlwaysOnTop(newValue) }
         .onChange(of: settingsStore.settings.soundEffectsEnabled) { _, enabled in SoundFX.shared.enabled = enabled }
+        .onReceive(NotificationCenter.default.publisher(for: .selectBookInSidebar)) { note in
+            if let id = note.object as? UUID {
+                selection = .book(id)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .audiobookCompleted)) { note in
             if let id = note.object as? UUID, let book = libraryStore.book(id: id) {
                 fun.bookCompleted(book, library: libraryStore.books)
@@ -231,6 +251,7 @@ struct ContentView: View {
             SoundFX.shared.enabled = settingsStore.settings.soundEffectsEnabled
             konami.start { [fun] in fun.konamiEntered() }
             applyAppearance(settingsStore.settings.appearanceMode)
+            AppIconRenderer.apply(settingsStore.settings.appIconStyle)
             if alwaysOnTop { applyAlwaysOnTop(true) }
             if SetupAssistantView.shouldShowAutomatically { showSetup = true }
         }
@@ -339,8 +360,10 @@ struct ContentView: View {
     private func loadDroppedFiles(_ providers: [NSItemProvider]) {
         for provider in providers {
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url, ["pdf", "epub"].contains(url.pathExtension.lowercased()) else { return }
-                Task { @MainActor in importDocuments([url]) }
+                guard let url else { return }
+                let expanded = DocumentFolderScanner.collectSupportedFiles(from: [url])
+                guard !expanded.isEmpty else { return }
+                Task { @MainActor in importDocuments(expanded) }
             }
         }
     }
@@ -362,7 +385,8 @@ struct ContentView: View {
     }
 
     private func importDocuments(_ urls: [URL]) {
-        for url in urls {
+        let expanded = DocumentFolderScanner.collectSupportedFiles(from: urls)
+        for url in expanded {
             if let match = DuplicateImportDetector.findFileMatch(for: url, in: libraryStore.books) {
                 duplicateQueue.append(PendingDuplicateImport(match: match, extractedBook: nil))
                 continue
@@ -603,6 +627,10 @@ private struct ContentSheetsModifier: ViewModifier {
 
 extension UTType {
     static var epubDocument: UTType { UTType(filenameExtension: "epub") ?? .data }
+}
+
+extension Notification.Name {
+    static let selectBookInSidebar = Notification.Name("AudiobookForge.selectBookInSidebar")
 }
 
 extension NSApplication {

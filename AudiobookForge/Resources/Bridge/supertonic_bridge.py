@@ -7,6 +7,7 @@ Progress markers go to stderr so stdout stays a pure binary PCM stream.
 """
 
 import argparse
+import gc
 import json
 import os
 import sys
@@ -105,8 +106,11 @@ def main() -> int:
     protocol(f"SEGMENTS_TOTAL {len(chunks)}")
     segments = []
     cumulative = 0.0
+    import time
     for index, chunk in enumerate(chunks):
+        seg_t0 = time.perf_counter()
         wav, duration = tts.synthesize(chunk, "de", style, total_step=args.steps, speed=args.speed, silence_duration=0)
+        seg_dt = time.perf_counter() - seg_t0
         samples = np.asarray(wav[0, : int(tts.sample_rate * float(duration[0]))], dtype=np.float32)
         samples = trim_silence(samples, tts.sample_rate)
         pcm_out.write((np.clip(samples, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())
@@ -114,8 +118,16 @@ def main() -> int:
         segments.append({"index": index, "startSeconds": cumulative, "durationSeconds": seconds, "text": chunk})
         cumulative += seconds
         protocol(f"SEGMENT_DONE {index} {seconds:.3f}")
-        if _mlx is not None:
-            _mlx.clear_cache()
+        if (index + 1) % 20 == 0:
+            gc.collect()
+            if _mlx is not None:
+                _mlx.clear_cache()
+        try:
+            duty = int(os.environ.get("ABF_SAVER_DUTY_PCT", "100"))
+            if 10 <= duty < 100:
+                time.sleep(min(1.5, seg_dt * (100 - duty) / float(duty)))
+        except ValueError:
+            pass
         if index + 1 < len(chunks) and args.pause_seconds > 0:
             silence = np.zeros(int(tts.sample_rate * args.pause_seconds), dtype=np.float32)
             pcm_out.write((silence * 32767.0).astype("<i2").tobytes())
@@ -124,6 +136,13 @@ def main() -> int:
     if args.segments_json:
         args.segments_json.write_text(json.dumps({"segments": segments}, ensure_ascii=False), encoding="utf-8")
     protocol(f"DONE {cumulative:.3f} {len(chunks)}")
+    try:
+        del tts
+        gc.collect()
+        if _mlx is not None:
+            _mlx.clear_cache()
+    except Exception:  # noqa: BLE001
+        pass
     return 0
 
 

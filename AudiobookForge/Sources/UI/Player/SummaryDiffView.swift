@@ -17,6 +17,7 @@ struct SummaryDiffView: View {
     let originalText: String
     let summaryText: String
 
+    @Environment(\.dismiss) private var dismiss
     @State private var diffResult: TextDiffer.Result?
     @State private var isTooLargeForWordDiff = false
     @State private var isComputing = true
@@ -44,10 +45,10 @@ struct SummaryDiffView: View {
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(chapterTitle).appFont(size: 20, weight: .semibold, design: .serif)
-                Text("\(originalText.count) → \(summaryText.count) Zeichen (\(ratioText))")
+                Text(String(format: L("%d → %d Zeichen (%@)"), originalText.count, summaryText.count, ratioText))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -61,6 +62,18 @@ struct SummaryDiffView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .appFont(size: 12, weight: .bold)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(Color.primary.opacity(0.08)))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+            .help(L("Schließen"))
         }
         .padding(16)
     }

@@ -23,14 +23,50 @@ struct ChapterSplitEditorView: View {
 
     // MARK: - State
 
-    @State private var chapters: [EditableChapter] = []
-    @State private var originalSnapshot: [EditableChapter] = []
+    @State private var chapters: [EditableChapter]
+    @State private var originalSnapshot: [EditableChapter]
     @State private var undoStack: [[EditableChapter]] = []
 
     @State private var activeChapterID: UUID?
-    @State private var selectedIDs: Set<UUID> = []
+    @State private var selectedIDs: Set<UUID>
     @State private var collapsedGroups: Set<String> = []
     @State private var searchText: String = ""
+
+    /// Pre-populates chapters synchronously when `initialBook` is available so
+    /// the two-column editor renders at full width on the very first frame.
+    init(bookID: UUID, targetChapterID: UUID?, initialBook: BookProject? = nil) {
+        self.bookID = bookID
+        self.targetChapterID = targetChapterID
+        if let initialBook {
+            let loaded = Self.buildEditableChapters(from: initialBook)
+            let initialID = targetChapterID.flatMap { tid in loaded.first(where: { $0.id == tid })?.id } ?? loaded.first?.id
+            _chapters = State(initialValue: loaded)
+            _originalSnapshot = State(initialValue: loaded)
+            _activeChapterID = State(initialValue: initialID)
+            _selectedIDs = State(initialValue: initialID.map { [$0] } ?? [])
+        } else {
+            _chapters = State(initialValue: [])
+            _originalSnapshot = State(initialValue: [])
+            _activeChapterID = State(initialValue: nil)
+            _selectedIDs = State(initialValue: [])
+        }
+    }
+
+    private static func buildEditableChapters(from sourceBook: BookProject) -> [EditableChapter] {
+        sourceBook.sortedChapters.enumerated().map { idx, ch in
+            var paras = SmartChapterSplitter.paragraphs(of: ch.cleanedText)
+            if paras.isEmpty { paras = [ch.cleanedText] }
+            return EditableChapter(
+                id: ch.id,
+                title: ch.title,
+                groupTitle: ch.groupTitle,
+                paragraphs: paras,
+                colorIndex: idx % Self.palette.count,
+                includeInNarration: ch.includeInNarration,
+                matterKind: ch.matterKind
+            )
+        }
+    }
 
     @State private var hoveredSplitParagraph: Int?
     @State private var hoveredChapterID: UUID?
@@ -1145,20 +1181,8 @@ struct ChapterSplitEditorView: View {
     // MARK: - Load & Save
 
     private func loadFromBook() {
-        let sorted = book.sortedChapters
-        let loaded = sorted.enumerated().map { idx, ch -> EditableChapter in
-            var paras = SmartChapterSplitter.paragraphs(of: ch.cleanedText)
-            if paras.isEmpty { paras = [ch.cleanedText] }
-            return EditableChapter(
-                id: ch.id,
-                title: ch.title,
-                groupTitle: ch.groupTitle,
-                paragraphs: paras,
-                colorIndex: idx % Self.palette.count,
-                includeInNarration: ch.includeInNarration,
-                matterKind: ch.matterKind
-            )
-        }
+        guard chapters.isEmpty else { return }
+        let loaded = Self.buildEditableChapters(from: book)
         chapters = loaded
         originalSnapshot = loaded
         undoStack = []
